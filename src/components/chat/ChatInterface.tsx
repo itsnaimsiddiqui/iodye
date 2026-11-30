@@ -20,22 +20,22 @@ import { ToolRequestModal } from './ToolRequestModal';
 
 const SUGGESTED_PROMPTS = [
   {
-    icon: FileText,
+    id: 'words',
     title: 'Count words & characters',
     prompt: 'I want to count words and characters in my document.',
   },
   {
-    icon: QrCode,
+    id: 'qr',
     title: 'Generate website QR code',
     prompt: 'Generate a high-res QR code for my website link.',
   },
   {
-    icon: AlignLeft,
+    id: 'reading',
     title: 'Analyze reading duration',
     prompt: 'Check the reading and speaking time of my speech.',
   },
   {
-    icon: Wifi,
+    id: 'wifi',
     title: 'Create Wi-Fi QR code',
     prompt: 'Create a scannable Wi-Fi QR code for guests.',
   },
@@ -209,24 +209,24 @@ export function ChatInterface() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {SUGGESTED_PROMPTS.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.title}
-                    type="button"
-                    onClick={() => handleSendMessage(item.prompt)}
-                    className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 hover:border-brand-500/50 hover:bg-slate-50/80 dark:hover:bg-slate-850 text-left transition shadow-2xs group"
-                  >
-                    <div className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 group-hover:text-brand-500 transition-colors shrink-0">
-                      <Icon className="w-3.5 h-3.5" />
-                    </div>
-                    <span className="text-xs font-medium text-slate-700 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-slate-100 transition-colors">
-                      {item.title}
-                    </span>
-                  </button>
-                );
-              })}
+              {SUGGESTED_PROMPTS.map((item) => (
+                <button
+                  key={item.title}
+                  type="button"
+                  onClick={() => handleSendMessage(item.prompt)}
+                  className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 hover:border-brand-500/50 hover:bg-slate-50/80 dark:hover:bg-slate-850 text-left transition shadow-2xs group"
+                >
+                  <div className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 group-hover:text-brand-500 transition-colors shrink-0">
+                    {item.id === 'words' && <FileText className="w-3.5 h-3.5" />}
+                    {item.id === 'qr' && <QrCode className="w-3.5 h-3.5" />}
+                    {item.id === 'reading' && <AlignLeft className="w-3.5 h-3.5" />}
+                    {item.id === 'wifi' && <Wifi className="w-3.5 h-3.5" />}
+                  </div>
+                  <span className="text-xs font-medium text-slate-700 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-slate-100 transition-colors">
+                    {item.title}
+                  </span>
+                </button>
+              ))}
             </div>
           </div>
         </div>
