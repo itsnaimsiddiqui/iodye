@@ -12,6 +12,7 @@ import {
   Settings2,
   ShieldCheck,
   QrCode as QrIcon,
+  Coffee,
 } from 'lucide-react';
 import {
   generateQrPngDataUrl,
@@ -19,11 +20,13 @@ import {
   formatWifiString,
   QRErrorCorrection,
 } from '@/lib/tools/qr-code';
+import { useDonate } from '@/components/support/DonateContext';
 
 type InputMode = 'url' | 'wifi' | 'email' | 'phone';
 
 export function QrCodeGenerator() {
   const [mode, setMode] = useState<InputMode>('url');
+  const { triggerActionDonatePrompt, openDonate } = useDonate();
 
   // Input state
   const [rawText, setRawText] = useState('https://iodye.com');
@@ -147,10 +150,11 @@ export function QrCodeGenerator() {
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
+      triggerActionDonatePrompt('QR Code Generator');
     } catch (err) {
       console.error('Failed to download PNG:', err);
     }
-  }, [effectivePayload, exportSize, errorCorrection, darkColor, lightColor]);
+  }, [effectivePayload, exportSize, errorCorrection, darkColor, lightColor, triggerActionDonatePrompt]);
 
   // Download clean vector SVG
   const handleDownloadSvg = useCallback(async () => {
@@ -174,10 +178,11 @@ export function QrCodeGenerator() {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
+      triggerActionDonatePrompt('QR Code Generator');
     } catch (err) {
       console.error('Failed to download SVG:', err);
     }
-  }, [effectivePayload, exportSize, errorCorrection, darkColor, lightColor]);
+  }, [effectivePayload, exportSize, errorCorrection, darkColor, lightColor, triggerActionDonatePrompt]);
 
   // Copy PNG image to clipboard
   const handleCopyImage = useCallback(async () => {
@@ -192,13 +197,15 @@ export function QrCodeGenerator() {
       ]);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
+      triggerActionDonatePrompt('QR Code Generator');
     } catch {
       // If image copy is blocked by browser permissions, copy payload text
       await navigator.clipboard.writeText(effectivePayload);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
+      triggerActionDonatePrompt('QR Code Generator');
     }
-  }, [previewDataUrl, effectivePayload]);
+  }, [previewDataUrl, effectivePayload, triggerActionDonatePrompt]);
 
   return (
     <div className="w-full max-w-5xl mx-auto space-y-6">
@@ -561,6 +568,15 @@ export function QrCodeGenerator() {
                     <span>Copy to Clipboard</span>
                   </>
                 )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openDonate('QR Code Generator')}
+                className="w-full flex items-center justify-center gap-2 py-2 px-4 rounded-xl text-amber-700 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-900/40 border border-amber-200/60 dark:border-amber-800/60 text-xs font-semibold transition"
+              >
+                <Coffee className="w-3.5 h-3.5 text-amber-500" />
+                <span>Support the creator with a coffee ☕</span>
               </button>
             </div>
 

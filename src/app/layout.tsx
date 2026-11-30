@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { ThemeProvider } from '@/components/ThemeProvider';
+import { DonateProvider } from '@/components/support/DonateContext';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 
@@ -93,9 +94,11 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen flex flex-col font-sans bg-[#fafafa] dark:bg-[#080b11] text-slate-900 dark:text-slate-100 transition-colors">
         <ThemeProvider>
-          <Header />
-          <main className="flex-1 flex flex-col">{children}</main>
-          <Footer />
+          <DonateProvider>
+            <Header />
+            <main className="flex-1 flex flex-col">{children}</main>
+            <Footer />
+          </DonateProvider>
         </ThemeProvider>
       </body>
     </html>

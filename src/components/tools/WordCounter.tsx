@@ -11,8 +11,10 @@ import {
   AlignLeft,
   FileText,
   ShieldCheck,
+  Coffee,
 } from 'lucide-react';
 import { analyzeText } from '@/lib/tools/word-counter';
+import { useDonate } from '@/components/support/DonateContext';
 
 const SAMPLE_TEXT = `Welcome to iodye — everyday software tools designed for speed, privacy, and simplicity. 
 
@@ -23,6 +25,7 @@ Whether you are drafting an article, writing an essay, preparing an executive su
 export function WordCounter() {
   const [text, setText] = useState('');
   const [copied, setCopied] = useState(false);
+  const { triggerActionDonatePrompt, openDonate } = useDonate();
 
   const stats = useMemo(() => analyzeText(text), [text]);
 
@@ -32,10 +35,13 @@ export function WordCounter() {
       await navigator.clipboard.writeText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
+      if (text.trim().length > 15) {
+        triggerActionDonatePrompt('Word Counter');
+      }
     } catch {
       // Fallback
     }
-  }, [text]);
+  }, [text, triggerActionDonatePrompt]);
 
   const handleClear = useCallback(() => {
     setText('');
@@ -179,6 +185,15 @@ export function WordCounter() {
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              onClick={() => openDonate('Word Counter')}
+              type="button"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200/60 dark:border-amber-800/60 font-medium transition text-xs shadow-2xs"
+              title="Support the creator with a coffee"
+            >
+              <Coffee className="w-3.5 h-3.5 text-amber-500" />
+              <span className="hidden sm:inline">Support</span>
+            </button>
             <button
               onClick={handleCopy}
               disabled={!text}

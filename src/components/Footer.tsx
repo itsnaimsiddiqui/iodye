@@ -1,8 +1,13 @@
+'use client';
+
 import React from 'react';
 import Link from 'next/link';
-import { ShieldCheck } from 'lucide-react';
+import { ShieldCheck, Coffee } from 'lucide-react';
+import { useDonate } from './support/DonateContext';
 
 export function Footer() {
+  const { openDonate } = useDonate();
+
   return (
     <footer className="w-full border-t border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-950 py-8 transition-colors">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
@@ -11,7 +16,16 @@ export function Footer() {
           <span>Private by design • Your files and text never leave your device</span>
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3 sm:gap-4 flex-wrap">
+          <button
+            onClick={() => openDonate()}
+            type="button"
+            className="inline-flex items-center gap-1.5 text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 font-medium transition"
+          >
+            <Coffee className="w-3.5 h-3.5" />
+            <span>Buy me a coffee</span>
+          </button>
+          <span>•</span>
           <Link
             href="/tools/word-counter"
             className="hover:text-slate-900 dark:hover:text-slate-200 transition"

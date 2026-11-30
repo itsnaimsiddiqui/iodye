@@ -5,10 +5,12 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ThemeToggle } from './ThemeToggle';
 import { useTheme } from './ThemeProvider';
-import { FileText, QrCode } from 'lucide-react';
+import { useDonate } from './support/DonateContext';
+import { FileText, QrCode, Coffee } from 'lucide-react';
 
 export function Header() {
   const { theme } = useTheme();
+  const { openDonate } = useDonate();
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-slate-950/80 backdrop-blur-md transition-colors">
@@ -61,6 +63,16 @@ export function Header() {
               <span>QR Code</span>
             </Link>
           </div>
+
+          <button
+            onClick={() => openDonate()}
+            type="button"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200/60 dark:border-amber-800/60 text-xs font-semibold transition"
+            title="Buy the creator a coffee"
+          >
+            <Coffee className="w-3.5 h-3.5 text-amber-500" />
+            <span className="hidden md:inline">Buy Coffee</span>
+          </button>
 
           <ThemeToggle />
         </div>
