@@ -71,7 +71,7 @@ export const TOOL_REGISTRY: Tool[] = [
       'Sentence and paragraph detection',
       'Estimated reading and speaking time',
       'Top keyword density analysis',
-      '100% private — your text never leaves your device',
+      'Completely private — your text never leaves your device',
     ],
   },
   {

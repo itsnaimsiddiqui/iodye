@@ -223,7 +223,7 @@ export function WordCounter() {
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 bg-slate-50/50 dark:bg-slate-950/40 border-t border-slate-100 dark:border-slate-800/80 text-xs text-slate-500 dark:text-slate-400">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-500" />
-            <span>100% Private • Your text never leaves your device</span>
+            <span>Private & Secure • Your text never leaves your device</span>
           </div>
 
           <div className="text-slate-400 dark:text-slate-500">

@@ -11,7 +11,7 @@ export const metadata: Metadata = {
     template: '%s | iodye',
   },
   description:
-    'Chat-first platform for everyday software tools. Simply describe what you want to accomplish, and iodye matches you with the right tool. 100% private — your data never leaves your device.',
+    'Chat-first platform for everyday software tools. Simply describe what you want to accomplish, and iodye matches you with the right tool. Private, fast, and secure.',
   keywords: [
     'iodye',
     'tools for everyone',

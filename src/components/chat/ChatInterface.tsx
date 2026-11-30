@@ -186,7 +186,7 @@ export function ChatInterface() {
             <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800/60 mt-1">
               <div className="flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 px-1">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-                <span>100% Private • Stays on your device</span>
+                <span>Private & Secure • Stays on your device</span>
               </div>
 
               <button
@@ -371,7 +371,7 @@ export function ChatInterface() {
               </button>
             </div>
             <div className="text-center mt-1.5 text-[11px] text-slate-400 dark:text-slate-500">
-              Press Enter to send • 100% Private & Secure
+              Press Enter to send • Private & Secure
             </div>
           </div>
         </div>

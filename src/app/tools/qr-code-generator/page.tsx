@@ -7,7 +7,7 @@ import { getToolById } from '@/lib/registry';
 export const metadata: Metadata = {
   title: 'QR Code Generator — Free Custom QR Codes with Instant Download | iodye',
   description:
-    'Generate high-resolution PNG and vector SVG QR codes for URLs, Wi-Fi networks, emails, and phone numbers. 100% private, client-side, zero tracking.',
+    'Generate high-resolution PNG and SVG QR codes for URLs, Wi-Fi networks, emails, and phone numbers. Private and secure with zero tracking.',
   keywords: [
     'qr code generator',
     'free qr code',
@@ -23,7 +23,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'QR Code Generator — High-Res PNG & Vector SVG | iodye',
     description:
-      'Fast, customizable QR code generator with live preview and instant download. 100% client-side privacy.',
+      'Fast, customizable QR code generator with live preview and instant download. Private and secure.',
     url: 'https://iodye.com/tools/qr-code-generator/',
     siteName: 'iodye',
     type: 'website',

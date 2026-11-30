@@ -24,7 +24,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Word Counter — Real-Time Text Analyzer | iodye',
     description:
-      'Analyze words, characters, sentences, paragraphs, and reading time in real-time. 100% private, client-side processing.',
+      'Analyze words, characters, sentences, paragraphs, and reading time in real-time. Private, on-device processing.',
     url: 'https://iodye.com/tools/word-counter/',
     siteName: 'iodye',
     type: 'website',
@@ -47,7 +47,7 @@ export default function WordCounterPage() {
             <span>Back to iodye Chat</span>
           </Link>
           <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-            100% Private
+            Private & Instant
           </span>
         </div>
 
