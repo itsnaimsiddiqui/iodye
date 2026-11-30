@@ -46,7 +46,7 @@ export default function QrCodeGeneratorPage() {
             <span>Back to iodye Chat</span>
           </Link>
           <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-            Instant Vector / PNG
+            Instant & High Quality
           </span>
         </div>
 
@@ -77,7 +77,7 @@ export default function QrCodeGeneratorPage() {
               Why use iodye QR Code Generator?
             </h2>
             <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-              Unlike many QR code generators that expire your links, display pop-up ads, or redirect users through intermediary tracking domains, iodye creates static, direct QR codes with zero redirection and zero expiration.
+              Unlike many QR code generators that expire your links, display pop-up ads, or redirect users through intermediary tracking domains, iodye creates direct, permanent QR codes that never expire and never track your users.
             </p>
             <ul className="space-y-2 pt-1">
               {tool?.features.map((feature) => (
@@ -91,13 +91,13 @@ export default function QrCodeGeneratorPage() {
 
           <div className="space-y-3">
             <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              Vector SVG vs. High-Res PNG
+              SVG vs. PNG Format
             </h2>
             <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-              Use <strong>Vector SVG</strong> for print media, posters, billboards, and professional graphic design. SVG scales infinitely to any size without any pixelation or loss of sharpness.
+              Use <strong>SVG</strong> for printing flyers, posters, packaging, and banners because it stays perfectly sharp and crisp at any size.
             </p>
             <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-              Use <strong>High-Res PNG</strong> (up to 1024×1024) for digital presentations, websites, email signatures, flyers, and social media.
+              Use <strong>PNG</strong> (up to 1024×1024) for digital presentations, websites, email signatures, and sharing on social media.
             </p>
           </div>
         </div>

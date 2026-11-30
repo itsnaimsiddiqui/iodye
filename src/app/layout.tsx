@@ -11,16 +11,16 @@ export const metadata: Metadata = {
     template: '%s | iodye',
   },
   description:
-    'Chat-first platform for everyday software tools. Simply describe what you want to accomplish, and iodye matches you with the right tool. 100% private and client-side.',
+    'Chat-first platform for everyday software tools. Simply describe what you want to accomplish, and iodye matches you with the right tool. 100% private — your data never leaves your device.',
   keywords: [
     'iodye',
     'tools for everyone',
     'online tools',
-    'browser tools',
+    'private tools',
     'word counter',
     'qr code generator',
     'privacy-first tools',
-    'client-side utilities',
+    'everyday utilities',
   ],
   authors: [{ name: 'iodye team', url: 'https://iodye.com' }],
   creator: 'iodye',
@@ -40,7 +40,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'iodye — Tools for everyone. Everywhere.',
     description:
-      'Chat-first platform for everyday software tools. Instant, private, client-side tools designed for everyone.',
+      'Chat-first platform for everyday software tools. Instant, private tools designed for everyone.',
     url: 'https://iodye.com',
     siteName: 'iodye',
     locale: 'en_US',
@@ -50,7 +50,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: 'iodye — Tools for everyone. Everywhere.',
     description:
-      'Chat-first platform for everyday software tools. Instant, private, client-side tools designed for everyone.',
+      'Chat-first platform for everyday software tools. Instant, private tools designed for everyone.',
   },
   robots: {
     index: true,

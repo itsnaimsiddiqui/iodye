@@ -8,7 +8,7 @@ export function Footer() {
       <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
         <div className="flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-emerald-500" />
-          <span>Privacy-first architecture • 100% Client-Side Processing</span>
+          <span>Private by design • Your files and text never leave your device</span>
         </div>
 
         <div className="flex items-center gap-4">

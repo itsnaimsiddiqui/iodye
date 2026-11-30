@@ -47,7 +47,7 @@ export default function WordCounterPage() {
             <span>Back to iodye Chat</span>
           </Link>
           <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-            Client-Side Only
+            100% Private
           </span>
         </div>
 
@@ -62,7 +62,7 @@ export default function WordCounterPage() {
                 Word Counter
               </h1>
               <p className="text-sm text-slate-500 dark:text-slate-400">
-                Accurate, instantaneous text statistics processed entirely in your browser.
+                Accurate, instantaneous text statistics that stay completely private on your device.
               </p>
             </div>
           </div>
@@ -78,9 +78,9 @@ export default function WordCounterPage() {
               Why use iodye Word Counter?
             </h2>
             <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-              Most online word counters send your text across the internet to third-party servers.
-              iodye works entirely inside your web browser using modern Web APIs. None of your personal
-              drafts, articles, homework, or legal documents ever leave your computer.
+              Most online word counters send your text across the internet to remote servers.
+              iodye runs directly on your computer or phone, meaning none of your personal
+              drafts, articles, homework, or private documents ever leave your device.
             </p>
             <ul className="space-y-2 pt-1">
               {tool?.features.map((feature) => (

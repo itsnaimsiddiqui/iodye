@@ -6,7 +6,7 @@ export const TOOL_REGISTRY: Tool[] = [
     name: 'Word Counter',
     tagline: 'Count words, characters, sentences, paragraphs and reading time.',
     description:
-      'Accurate, real-time client-side text analyzer. Measure word count, characters (with and without spaces), sentences, paragraphs, reading time, and speaking time completely in your browser.',
+      'Accurate, real-time, private text analyzer. Measure word count, characters (with and without spaces), sentences, paragraphs, reading time, and speaking time completely on your device.',
     category: 'text',
     route: '/tools/word-counter',
     keywords: [
@@ -71,7 +71,7 @@ export const TOOL_REGISTRY: Tool[] = [
       'Sentence and paragraph detection',
       'Estimated reading and speaking time',
       'Top keyword density analysis',
-      '100% private — zero server upload',
+      '100% private — your text never leaves your device',
     ],
   },
   {
@@ -79,7 +79,7 @@ export const TOOL_REGISTRY: Tool[] = [
     name: 'QR Code Generator',
     tagline: 'Generate high-resolution custom QR codes with instant download.',
     description:
-      'Fast, privacy-friendly QR code generator. Convert any URL, text, email, phone number, or Wi-Fi credentials into a clean vector SVG or high-res PNG right inside your browser.',
+      'Fast, privacy-friendly QR code generator. Convert any URL, text, email, phone number, or Wi-Fi credentials into a clean SVG or high-resolution PNG image directly on your device.',
     category: 'utilities',
     route: '/tools/qr-code-generator',
     keywords: [
@@ -127,11 +127,11 @@ export const TOOL_REGISTRY: Tool[] = [
       'Create a high-res PNG/SVG QR code.',
     ],
     features: [
-      'Generates vector SVG & high-res PNG',
+      'Download in high-resolution PNG or SVG',
       'Customizable error correction levels',
       'Custom foreground and background colors',
-      'Instant client-side generation',
-      'Zero tracking or server-side logging',
+      'Instant & private on your device',
+      'No tracking, no expiration, no ads',
       'One-click download & copy',
     ],
   },

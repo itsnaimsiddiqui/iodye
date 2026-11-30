@@ -16,7 +16,7 @@ import { analyzeText } from '@/lib/tools/word-counter';
 
 const SAMPLE_TEXT = `Welcome to iodye — everyday software tools designed for speed, privacy, and simplicity. 
 
-Every tool on iodye runs 100% locally in your browser. No accounts are required, no servers process your confidential text, and your data never leaves your computer. 
+Every tool on iodye is designed for privacy. No accounts are required, your confidential text is never sent anywhere, and your data stays right on your device. 
 
 Whether you are drafting an article, writing an essay, preparing an executive summary, or analyzing character limits for social media, this Word Counter provides instant metrics in real time.`;
 
@@ -223,7 +223,7 @@ export function WordCounter() {
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 bg-slate-50/50 dark:bg-slate-950/40 border-t border-slate-100 dark:border-slate-800/80 text-xs text-slate-500 dark:text-slate-400">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-500" />
-            <span>100% Client-Side • Your text never leaves your device</span>
+            <span>100% Private • Your text never leaves your device</span>
           </div>
 
           <div className="text-slate-400 dark:text-slate-500">

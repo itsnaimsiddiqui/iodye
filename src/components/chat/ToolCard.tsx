@@ -49,7 +49,7 @@ export function ToolCard({ tool }: ToolCardProps) {
 
       <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800/70 flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500">
         <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-        <span>100% Client-Side • Instant • No Registration</span>
+        <span>Private & Secure • Instant • No Sign-up Needed</span>
       </div>
     </div>
   );

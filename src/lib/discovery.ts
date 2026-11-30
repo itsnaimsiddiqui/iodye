@@ -247,7 +247,7 @@ export function discoverTools(query: string): DiscoveryResponse {
   // Fallback: No matching tool found
   return {
     type: 'no_match',
-    replyText: `We don't currently have a tool for "${trimmed}". iodye is built on privacy-first browser tools, and we add new everyday utilities regularly. You can request this tool below, or explore our currently available tools:`,
+    replyText: `We don't currently have a tool for "${trimmed}". We are constantly adding new tools based on what you need. You can request this tool below, or try one of our current tools:`,
     matchedTools: availableTools,
     confidence: topMatch ? topMatch.score : 0,
   };

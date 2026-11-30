@@ -278,7 +278,7 @@ export function QrCodeGenerator() {
               <div className="space-y-4">
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5">
-                    Network Name (SSID)
+                    Wi-Fi Name (Network Name)
                   </label>
                   <input
                     type="text"
@@ -314,7 +314,7 @@ export function QrCodeGenerator() {
                     >
                       <option value="WPA">WPA / WPA2 / WPA3</option>
                       <option value="WEP">WEP</option>
-                      <option value="nopass">None (Open Network)</option>
+                      <option value="nopass">No Password (Open)</option>
                     </select>
                   </div>
 
@@ -326,7 +326,7 @@ export function QrCodeGenerator() {
                         onChange={(e) => setWifiHidden(e.target.checked)}
                         className="rounded border-slate-300 text-brand-600 focus:ring-brand-500"
                       />
-                      <span>Hidden SSID</span>
+                      <span>Hidden Network</span>
                     </label>
                   </div>
                 </div>
@@ -538,7 +538,7 @@ export function QrCodeGenerator() {
                   className="flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-semibold border border-slate-200 dark:border-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition"
                 >
                   <Download className="w-4 h-4" />
-                  <span>Vector SVG</span>
+                  <span>Download SVG</span>
                 </button>
               </div>
 
@@ -567,7 +567,7 @@ export function QrCodeGenerator() {
             {/* Privacy note */}
             <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-              <span>Zero server logging • 100% generated in browser</span>
+              <span>100% Private • Generated directly on your device</span>
             </div>
           </div>
         </div>
