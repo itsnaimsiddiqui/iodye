@@ -6,7 +6,7 @@ import Image from 'next/image';
 import { ThemeToggle } from './ThemeToggle';
 import { useTheme } from './ThemeProvider';
 import { useDonate } from './support/DonateContext';
-import { FileText, QrCode, Coffee } from 'lucide-react';
+import { FileText, QrCode, Crop, Coffee } from 'lucide-react';
 
 export function Header() {
   const { theme } = useTheme();
@@ -62,9 +62,16 @@ export function Header() {
               <QrCode className="w-3.5 h-3.5 text-brand-500" />
               <span>QR Code</span>
             </Link>
+            <Link
+              href="/tools/image-editor"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-900 transition"
+            >
+              <Crop className="w-3.5 h-3.5 text-brand-500" />
+              <span>Image Editor</span>
+            </Link>
           </div>
 
-          <button
+          {/* <button
             onClick={() => openDonate()}
             type="button"
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200/60 dark:border-amber-800/60 text-xs font-semibold transition"
@@ -72,7 +79,7 @@ export function Header() {
           >
             <Coffee className="w-3.5 h-3.5 text-amber-500" />
             <span className="hidden md:inline">Buy Coffee</span>
-          </button>
+          </button> */}
 
           <ThemeToggle />
         </div>

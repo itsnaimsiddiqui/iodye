@@ -182,6 +182,22 @@ export function scoreTool(query: string, tool: Tool): MatchResult {
       score += 50;
       matchedTerms.add('generate qr code');
     }
+  } else if (tool.id === 'image-editor') {
+    if (
+      tokens.includes('crop') ||
+      tokens.includes('rotate') ||
+      tokens.includes('resize') ||
+      tokens.includes('compress') ||
+      tokens.includes('photo') ||
+      tokens.includes('picture') ||
+      tokens.includes('50kb') ||
+      tokens.includes('1mb') ||
+      ((tokens.includes('image') || tokens.includes('photo') || tokens.includes('file')) &&
+        (tokens.includes('size') || tokens.includes('kb') || tokens.includes('mb') || tokens.includes('edit')))
+    ) {
+      score += 50;
+      matchedTerms.add('crop/rotate/compress image');
+    }
   }
 
   return {
@@ -233,6 +249,8 @@ export function discoverTools(query: string): DiscoveryResponse {
       replyText = `I can help with that. Try our **Word Counter** to analyze words, characters, sentences, and reading time in real time.`;
     } else if (topMatch.tool.id === 'qr-code-generator') {
       replyText = `I can help with that. Try our **QR Code Generator** to create high-resolution scannable QR codes with instant download.`;
+    } else if (topMatch.tool.id === 'image-editor') {
+      replyText = `I can help with that. Try our **Image Editor** to crop, rotate, enhance, and optimize file size to 50KB, 1MB, or custom dimensions directly on your device.`;
     }
 
     return {

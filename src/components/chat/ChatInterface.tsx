@@ -12,6 +12,7 @@ import {
   HelpCircle,
   Wifi,
   AlignLeft,
+  Crop,
 } from 'lucide-react';
 import { ChatMessage } from '@/types/tool';
 import { discoverTools } from '@/lib/discovery';
@@ -30,9 +31,9 @@ const SUGGESTED_PROMPTS = [
     prompt: 'Generate a high-res QR code for my website link.',
   },
   {
-    id: 'reading',
-    title: 'Analyze reading duration',
-    prompt: 'Check the reading and speaking time of my speech.',
+    id: 'image',
+    title: 'Crop & compress image',
+    prompt: 'I want to crop, rotate, and compress my photo.',
   },
   {
     id: 'wifi',
@@ -219,7 +220,7 @@ export function ChatInterface() {
                   <div className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 group-hover:text-brand-500 transition-colors shrink-0">
                     {item.id === 'words' && <FileText className="w-3.5 h-3.5" />}
                     {item.id === 'qr' && <QrCode className="w-3.5 h-3.5" />}
-                    {item.id === 'reading' && <AlignLeft className="w-3.5 h-3.5" />}
+                    {item.id === 'image' && <Crop className="w-3.5 h-3.5" />}
                     {item.id === 'wifi' && <Wifi className="w-3.5 h-3.5" />}
                   </div>
                   <span className="text-xs font-medium text-slate-700 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-slate-100 transition-colors">

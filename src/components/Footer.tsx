@@ -17,7 +17,7 @@ export function Footer() {
         </div>
 
         <div className="flex items-center gap-3 sm:gap-4 flex-wrap">
-          <button
+          {/* <button
             onClick={() => openDonate()}
             type="button"
             className="inline-flex items-center gap-1.5 text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 font-medium transition"
@@ -25,7 +25,7 @@ export function Footer() {
             <Coffee className="w-3.5 h-3.5" />
             <span>Buy me a coffee</span>
           </button>
-          <span>•</span>
+          <span>•</span> */}
           <Link
             href="/tools/word-counter"
             className="hover:text-slate-900 dark:hover:text-slate-200 transition"
@@ -37,6 +37,12 @@ export function Footer() {
             className="hover:text-slate-900 dark:hover:text-slate-200 transition"
           >
             QR Code Generator
+          </Link>
+          <Link
+            href="/tools/image-editor"
+            className="hover:text-slate-900 dark:hover:text-slate-200 transition"
+          >
+            Image Editor
           </Link>
           <span>•</span>
           <span>© {new Date().getFullYear()} iodye. All rights reserved.</span>

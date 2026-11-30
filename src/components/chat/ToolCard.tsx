@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ArrowRight, FileText, QrCode, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, FileText, QrCode, ShieldCheck, Sparkles, Crop } from 'lucide-react';
 import { Tool } from '@/types/tool';
 
 interface ToolCardProps {
@@ -11,7 +11,13 @@ interface ToolCardProps {
 
 export function ToolCard({ tool }: ToolCardProps) {
   const IconComponent =
-    tool.id === 'word-counter' ? FileText : tool.id === 'qr-code-generator' ? QrCode : Sparkles;
+    tool.id === 'word-counter'
+      ? FileText
+      : tool.id === 'qr-code-generator'
+      ? QrCode
+      : tool.id === 'image-editor'
+      ? Crop
+      : Sparkles;
 
   return (
     <div className="w-full bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm hover:shadow-md hover:border-brand-500/50 transition-all group">

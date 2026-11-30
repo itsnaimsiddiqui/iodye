@@ -3,10 +3,10 @@ import { discoverTools, scoreTool } from '../discovery';
 import { getAllTools, getAvailableTools, getToolById, getToolByRoute } from '../registry';
 
 describe('Tool Registry', () => {
-  it('contains exactly two available tools initially', () => {
+  it('contains available tools including image editor', () => {
     const available = getAvailableTools();
-    expect(available).toHaveLength(2);
-    expect(available.map((t) => t.id)).toEqual(['word-counter', 'qr-code-generator']);
+    expect(available).toHaveLength(3);
+    expect(available.map((t) => t.id)).toEqual(['word-counter', 'qr-code-generator', 'image-editor']);
   });
 
   it('retrieves tools by ID', () => {
@@ -18,6 +18,10 @@ describe('Tool Registry', () => {
     const qrCode = getToolById('qr-code-generator');
     expect(qrCode).toBeDefined();
     expect(qrCode?.name).toBe('QR Code Generator');
+
+    const imageEditor = getToolById('image-editor');
+    expect(imageEditor).toBeDefined();
+    expect(imageEditor?.name).toBe('Image Editor');
   });
 
   it('retrieves tools by route', () => {
@@ -26,6 +30,9 @@ describe('Tool Registry', () => {
 
     const toolWithSlash = getToolByRoute('/tools/qr-code-generator/');
     expect(toolWithSlash?.id).toBe('qr-code-generator');
+
+    const editorTool = getToolByRoute('/tools/image-editor');
+    expect(editorTool?.id).toBe('image-editor');
   });
 });
 
@@ -68,6 +75,22 @@ describe('Discovery Engine', () => {
     }
   });
 
+  it('matches Image Editor queries and synonyms', () => {
+    const queries = [
+      'I want to crop and rotate my photo',
+      'compress image under 50kb',
+      'reduce image size to 1mb',
+      'photo cropper and filter',
+      'resize picture to webp',
+    ];
+
+    for (const q of queries) {
+      const res = discoverTools(q);
+      expect(res.type).toBe('match');
+      expect(res.topMatch?.id).toBe('image-editor');
+    }
+  });
+
   it('handles typos with fuzzy matching', () => {
     const res1 = discoverTools('wordcoutn my document');
     expect(res1.type).toBe('match');
@@ -83,7 +106,7 @@ describe('Discovery Engine', () => {
     expect(res.type).toBe('no_match');
     expect(res.replyText).toContain("We don't currently have a tool");
     // Suggests available tools
-    expect(res.matchedTools).toHaveLength(2);
+    expect(res.matchedTools).toHaveLength(3);
   });
 
   it('handles empty query gracefully', () => {
