@@ -141,15 +141,13 @@ export function parseAspectRatioPreset(preset: AspectRatioPreset): number | null
 }
 
 /**
- * Renders transformed and cropped image onto an HTMLCanvasElement
+ * Renders transformed (rotated, flipped, filter-adjusted) base canvas before crop
  */
-export function renderProcessedCanvas(
+export function renderTransformedBaseCanvas(
   sourceImage: HTMLImageElement,
   transform: ImageTransform,
-  crop: CropRect,
   adjustments: ImageAdjustments
 ): HTMLCanvasElement {
-  // Step 1: Create intermediate canvas for rotation, flips, and filters
   const rotRad = (transform.rotation * Math.PI) / 180;
   const isPerpendicular = Math.abs(transform.rotation % 180) === 90;
 
@@ -191,7 +189,19 @@ export function renderProcessedCanvas(
     naturalHeight
   );
 
-  // Step 2: Crop from transformed canvas
+  return transCanvas;
+}
+
+/**
+ * Crops a subregion from a base canvas
+ */
+export function cropFromCanvas(
+  baseCanvas: HTMLCanvasElement,
+  crop: CropRect
+): HTMLCanvasElement {
+  const transformedWidth = baseCanvas.width;
+  const transformedHeight = baseCanvas.height;
+
   const cropPixelX = Math.round((crop.x / 100) * transformedWidth);
   const cropPixelY = Math.round((crop.y / 100) * transformedHeight);
   const cropPixelW = Math.max(1, Math.round((crop.width / 100) * transformedWidth));
@@ -207,7 +217,7 @@ export function renderProcessedCanvas(
   }
 
   outCtx.drawImage(
-    transCanvas,
+    baseCanvas,
     cropPixelX,
     cropPixelY,
     cropPixelW,
@@ -219,6 +229,70 @@ export function renderProcessedCanvas(
   );
 
   return outputCanvas;
+}
+
+/**
+ * Calculates pixel rectangle from percentage crop and dimensions
+ */
+export function calculateCropPixels(
+  crop: CropRect,
+  width: number,
+  height: number
+): { x: number; y: number; width: number; height: number } {
+  const x = Math.max(0, Math.round((crop.x / 100) * width));
+  const y = Math.max(0, Math.round((crop.y / 100) * height));
+  const w = Math.max(1, Math.min(width - x, Math.round((crop.width / 100) * width)));
+  const h = Math.max(1, Math.min(height - y, Math.round((crop.height / 100) * height)));
+  return { x, y, width: w, height: h };
+}
+
+/**
+ * Calculates centered crop rectangle for an aspect ratio preset
+ */
+export function calculateAspectRatioCrop(
+  preset: AspectRatioPreset,
+  imageWidth: number,
+  imageHeight: number
+): CropRect {
+  const ratio = parseAspectRatioPreset(preset);
+  if (!ratio || imageWidth <= 0 || imageHeight <= 0) {
+    return { x: 0, y: 0, width: 100, height: 100 };
+  }
+
+  const imageRatio = imageWidth / imageHeight;
+
+  if (imageRatio > ratio) {
+    // Image is wider than desired ratio: full height, centered reduced width
+    const newWidthPercent = Math.min(100, Math.max(5, (ratio / imageRatio) * 100));
+    return {
+      x: (100 - newWidthPercent) / 2,
+      y: 0,
+      width: newWidthPercent,
+      height: 100,
+    };
+  } else {
+    // Image is taller than desired ratio: full width, centered reduced height
+    const newHeightPercent = Math.min(100, Math.max(5, (imageRatio / ratio) * 100));
+    return {
+      x: 0,
+      y: (100 - newHeightPercent) / 2,
+      width: 100,
+      height: newHeightPercent,
+    };
+  }
+}
+
+/**
+ * Renders transformed and cropped image onto an HTMLCanvasElement
+ */
+export function renderProcessedCanvas(
+  sourceImage: HTMLImageElement,
+  transform: ImageTransform,
+  crop: CropRect,
+  adjustments: ImageAdjustments
+): HTMLCanvasElement {
+  const baseCanvas = renderTransformedBaseCanvas(sourceImage, transform, adjustments);
+  return cropFromCanvas(baseCanvas, crop);
 }
 
 /**

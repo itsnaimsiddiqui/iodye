@@ -4,6 +4,8 @@ import {
   formatFileSize,
   buildCanvasFilterString,
   parseAspectRatioPreset,
+  calculateCropPixels,
+  calculateAspectRatioCrop,
   ImageAdjustments,
 } from '../image-editor';
 
@@ -111,7 +113,68 @@ describe('Image Editor Core Logic', () => {
       expect(parseAspectRatioPreset('1:1')).toBe(1);
       expect(parseAspectRatioPreset('16:9')).toBeCloseTo(16 / 9);
       expect(parseAspectRatioPreset('9:16')).toBeCloseTo(9 / 16);
+      expect(parseAspectRatioPreset('4:3')).toBeCloseTo(4 / 3);
+      expect(parseAspectRatioPreset('3:2')).toBeCloseTo(3 / 2);
       expect(parseAspectRatioPreset('free')).toBeNull();
+    });
+  });
+
+  describe('calculateCropPixels', () => {
+    it('calculates pixel bounds from percentage crop accurately', () => {
+      const crop = { x: 10, y: 20, width: 50, height: 60 };
+      const pixels = calculateCropPixels(crop, 1000, 500);
+
+      expect(pixels.x).toBe(100);
+      expect(pixels.y).toBe(100);
+      expect(pixels.width).toBe(500);
+      expect(pixels.height).toBe(300);
+    });
+
+    it('clamps coordinates safely within image dimensions', () => {
+      const crop = { x: 80, y: 90, width: 50, height: 50 };
+      const pixels = calculateCropPixels(crop, 1000, 500);
+
+      expect(pixels.x).toBe(800);
+      expect(pixels.y).toBe(450);
+      expect(pixels.width).toBe(200); // capped at 1000 - 800
+      expect(pixels.height).toBe(50); // capped at 500 - 450
+    });
+  });
+
+  describe('calculateAspectRatioCrop', () => {
+    it('returns full 100% crop for freeform', () => {
+      const crop = calculateAspectRatioCrop('free', 1920, 1080);
+      expect(crop).toEqual({ x: 0, y: 0, width: 100, height: 100 });
+    });
+
+    it('calculates centered 1:1 square crop on landscape image', () => {
+      // 1200 x 800 image
+      const crop = calculateAspectRatioCrop('1:1', 1200, 800);
+      // Height should be 100%, width should be (800 / 1200) * 100 = 66.666%
+      expect(crop.height).toBe(100);
+      expect(crop.y).toBe(0);
+      expect(crop.width).toBeCloseTo(66.666, 1);
+      expect(crop.x).toBeCloseTo((100 - 66.666) / 2, 1);
+    });
+
+    it('calculates centered 1:1 square crop on portrait image', () => {
+      // 800 x 1200 image
+      const crop = calculateAspectRatioCrop('1:1', 800, 1200);
+      // Width should be 100%, height should be (800 / 1200) * 100 = 66.666%
+      expect(crop.width).toBe(100);
+      expect(crop.x).toBe(0);
+      expect(crop.height).toBeCloseTo(66.666, 1);
+      expect(crop.y).toBeCloseTo((100 - 66.666) / 2, 1);
+    });
+
+    it('calculates centered 16:9 landscape crop on square image', () => {
+      // 1000 x 1000 image
+      const crop = calculateAspectRatioCrop('16:9', 1000, 1000);
+      // Desired ratio is 16/9 ≈ 1.777. Image ratio is 1. Image is taller than 16:9.
+      expect(crop.width).toBe(100);
+      expect(crop.x).toBe(0);
+      expect(crop.height).toBeCloseTo((9 / 16) * 100, 1);
+      expect(crop.y).toBeCloseTo((100 - (9 / 16) * 100) / 2, 1);
     });
   });
 });
