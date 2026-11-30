@@ -1,0 +1,6 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "iodye",
+  "compatibility_date": "2025-02-01",
+  "pages_build_output_dir": "./out"
+}

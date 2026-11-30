@@ -1,0 +1,107 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { ArrowLeft, QrCode as QrIcon, CheckCircle2 } from 'lucide-react';
+import { QrCodeGenerator } from '@/components/tools/QrCodeGenerator';
+import { getToolById } from '@/lib/registry';
+
+export const metadata: Metadata = {
+  title: 'QR Code Generator — Free Custom QR Codes with Instant Download | iodye',
+  description:
+    'Generate high-resolution PNG and vector SVG QR codes for URLs, Wi-Fi networks, emails, and phone numbers. 100% private, client-side, zero tracking.',
+  keywords: [
+    'qr code generator',
+    'free qr code',
+    'svg qr code',
+    'wifi qr code generator',
+    'high resolution qr code',
+    'private qr generator',
+    'download qr code png',
+  ],
+  alternates: {
+    canonical: 'https://iodye.com/tools/qr-code-generator/',
+  },
+  openGraph: {
+    title: 'QR Code Generator — High-Res PNG & Vector SVG | iodye',
+    description:
+      'Fast, customizable QR code generator with live preview and instant download. 100% client-side privacy.',
+    url: 'https://iodye.com/tools/qr-code-generator/',
+    siteName: 'iodye',
+    type: 'website',
+  },
+};
+
+export default function QrCodeGeneratorPage() {
+  const tool = getToolById('qr-code-generator');
+
+  return (
+    <div className="min-h-screen py-10 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-5xl mx-auto space-y-8">
+        {/* Breadcrumb & Navigation */}
+        <div className="flex items-center justify-between">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 transition"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to iodye Chat</span>
+          </Link>
+          <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+            Instant Vector / PNG
+          </span>
+        </div>
+
+        {/* Header */}
+        <div className="space-y-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-brand-500/10 dark:bg-brand-500/20 flex items-center justify-center text-brand-600 dark:text-brand-400">
+              <QrIcon className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                QR Code Generator
+              </h1>
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                Create clean, high-resolution scannable QR codes for links, Wi-Fi, emails, and phone numbers.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* QR Code Generator Component */}
+        <QrCodeGenerator />
+
+        {/* Informational / SEO Section */}
+        <div className="pt-12 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-8 text-sm">
+          <div className="space-y-3">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              Why use iodye QR Code Generator?
+            </h2>
+            <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+              Unlike many QR code generators that expire your links, display pop-up ads, or redirect users through intermediary tracking domains, iodye creates static, direct QR codes with zero redirection and zero expiration.
+            </p>
+            <ul className="space-y-2 pt-1">
+              {tool?.features.map((feature) => (
+                <li key={feature} className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <span>{feature}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="space-y-3">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              Vector SVG vs. High-Res PNG
+            </h2>
+            <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+              Use <strong>Vector SVG</strong> for print media, posters, billboards, and professional graphic design. SVG scales infinitely to any size without any pixelation or loss of sharpness.
+            </p>
+            <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+              Use <strong>High-Res PNG</strong> (up to 1024×1024) for digital presentations, websites, email signatures, flyers, and social media.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
