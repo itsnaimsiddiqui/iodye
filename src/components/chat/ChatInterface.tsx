@@ -15,6 +15,7 @@ import {
   Crop,
   ArrowLeftRight,
   Video,
+  Shapes,
 } from 'lucide-react';
 import { ChatMessage } from '@/types/tool';
 import { discoverTools } from '@/lib/discovery';
@@ -46,6 +47,11 @@ const SUGGESTED_PROMPTS = [
     id: 'screen',
     title: 'Record screen & audio',
     prompt: 'I want to record my screen with audio.',
+  },
+  {
+    id: 'favicon',
+    title: 'Generate website favicon',
+    prompt: 'I want to generate a favicon.ico and app icons for my website.',
   },
 ];
 
@@ -239,6 +245,7 @@ export function ChatInterface() {
                     {item.id === 'image' && <Crop className="w-3.5 h-3.5" />}
                     {item.id === 'convert' && <ArrowLeftRight className="w-3.5 h-3.5" />}
                     {item.id === 'screen' && <Video className="w-3.5 h-3.5" />}
+                    {item.id === 'favicon' && <Shapes className="w-3.5 h-3.5" />}
                     {item.id === 'wifi' && <Wifi className="w-3.5 h-3.5" />}
                   </div>
                   <span className="text-xs font-medium text-slate-700 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-slate-100 transition-colors">

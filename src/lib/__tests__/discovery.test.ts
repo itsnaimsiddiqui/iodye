@@ -3,15 +3,16 @@ import { discoverTools, scoreTool, extractRequestedSubject } from '../discovery'
 import { getAllTools, getAvailableTools, getToolById, getToolByRoute } from '../registry';
 
 describe('Tool Registry', () => {
-  it('contains available tools including file converter and screen recorder', () => {
+  it('contains available tools including favicon generator', () => {
     const available = getAvailableTools();
-    expect(available).toHaveLength(5);
+    expect(available).toHaveLength(6);
     expect(available.map((t) => t.id)).toEqual([
       'word-counter',
       'qr-code-generator',
       'image-editor',
       'file-converter',
       'screen-recorder',
+      'favicon-generator',
     ]);
   });
 
@@ -36,6 +37,10 @@ describe('Tool Registry', () => {
     const screenRecorder = getToolById('screen-recorder');
     expect(screenRecorder).toBeDefined();
     expect(screenRecorder?.name).toBe('Screen Recorder');
+
+    const faviconGenerator = getToolById('favicon-generator');
+    expect(faviconGenerator).toBeDefined();
+    expect(faviconGenerator?.name).toBe('Favicon Generator');
   });
 
   it('retrieves tools by route', () => {
@@ -53,6 +58,9 @@ describe('Tool Registry', () => {
 
     const recorderTool = getToolByRoute('/tools/screen-recorder');
     expect(recorderTool?.id).toBe('screen-recorder');
+
+    const faviconTool = getToolByRoute('/tools/favicon-generator');
+    expect(faviconTool?.id).toBe('favicon-generator');
   });
 });
 
@@ -142,6 +150,21 @@ describe('Discovery Engine', () => {
     }
   });
 
+  it('matches Favicon Generator queries and synonyms', () => {
+    const queries = [
+      'I want to generate a favicon for my website',
+      'create favicon.ico from png',
+      'emoji favicon maker',
+      'generate apple touch icon and webmanifest',
+    ];
+
+    for (const q of queries) {
+      const res = discoverTools(q);
+      expect(res.type).toBe('match');
+      expect(res.topMatch?.id).toBe('favicon-generator');
+    }
+  });
+
   it('handles typos with fuzzy matching', () => {
     const res1 = discoverTools('wordcoutn my document');
     expect(res1.type).toBe('match');
@@ -160,7 +183,7 @@ describe('Discovery Engine', () => {
       expect(res.type).toBe('conversation');
       expect(res.intent).toBe('greeting');
       expect(res.replyText.toLowerCase()).toContain('what tool');
-      expect(res.matchedTools).toHaveLength(5);
+      expect(res.matchedTools).toHaveLength(6);
     }
   });
 
@@ -171,7 +194,7 @@ describe('Discovery Engine', () => {
       const res = discoverTools(q);
       expect(res.type).toBe('conversation');
       expect(res.intent).toBe('smalltalk');
-      expect(res.matchedTools).toHaveLength(5);
+      expect(res.matchedTools).toHaveLength(6);
     }
   });
 
@@ -182,7 +205,7 @@ describe('Discovery Engine', () => {
       const res = discoverTools(q);
       expect(res.type).toBe('conversation');
       expect(res.intent).toBe('identity_help');
-      expect(res.matchedTools).toHaveLength(5);
+      expect(res.matchedTools).toHaveLength(6);
     }
   });
 
@@ -205,7 +228,7 @@ describe('Discovery Engine', () => {
       const res = discoverTools(c);
       expect(res.type).toBe('conversation');
       expect(res.intent).toBe('chitchat');
-      expect(res.matchedTools).toHaveLength(5);
+      expect(res.matchedTools).toHaveLength(6);
     }
   });
 
@@ -221,7 +244,7 @@ describe('Discovery Engine', () => {
     expect(res1.type).toBe('no_match');
     expect(res1.requestedSubject).toBe('mp3 conveter');
     expect(res1.replyText).toContain('I don\'t currently have a tool for "mp3 conveter"');
-    expect(res1.matchedTools).toHaveLength(5);
+    expect(res1.matchedTools).toHaveLength(6);
 
     const res2 = discoverTools('I want to convert video to mp3');
     expect(res2.type).toBe('no_match');

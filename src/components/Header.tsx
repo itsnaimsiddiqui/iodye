@@ -6,7 +6,7 @@ import Image from 'next/image';
 import { ThemeToggle } from './ThemeToggle';
 import { useTheme } from './ThemeProvider';
 import { useDonate } from './support/DonateContext';
-import { FileText, QrCode, Crop, Coffee, ArrowLeftRight, Video } from 'lucide-react';
+import { FileText, QrCode, Crop, Coffee, ArrowLeftRight, Video, Shapes } from 'lucide-react';
 
 export function Header() {
   const { theme } = useTheme();
@@ -40,14 +40,14 @@ export function Header() {
               className="h-7 w-auto object-contain hidden dark:block transition-opacity"
             />
           </div>
-          <span className="hidden lg:inline-block text-[11px] text-slate-400 dark:text-slate-500 font-normal pl-2 border-l border-slate-200 dark:border-slate-800">
+          <span className="hidden xl:inline-block text-[11px] text-slate-400 dark:text-slate-500 font-normal pl-2 border-l border-slate-200 dark:border-slate-800">
             Tools for everyone. Everywhere.
           </span>
         </Link>
 
         {/* Minimal Nav & Actions */}
         <div className="flex items-center gap-2 sm:gap-3">
-          <div className="hidden md:flex items-center gap-1 text-xs">
+          <div className="hidden lg:flex items-center gap-0.5 text-xs">
             <Link
               href="/tools/word-counter"
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-900 transition"
@@ -74,14 +74,21 @@ export function Header() {
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-900 transition"
             >
               <ArrowLeftRight className="w-3.5 h-3.5 text-brand-500" />
-              <span>File Converter</span>
+              <span>Converter</span>
             </Link>
             <Link
               href="/tools/screen-recorder"
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-900 transition"
             >
               <Video className="w-3.5 h-3.5 text-brand-500" />
-              <span>Screen Recorder</span>
+              <span>Recorder</span>
+            </Link>
+            <Link
+              href="/tools/favicon-generator"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-900 transition"
+            >
+              <Shapes className="w-3.5 h-3.5 text-brand-500" />
+              <span>Favicon</span>
             </Link>
           </div>
 
