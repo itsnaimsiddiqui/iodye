@@ -6,7 +6,7 @@ import Image from 'next/image';
 import { ThemeToggle } from './ThemeToggle';
 import { useTheme } from './ThemeProvider';
 import { useDonate } from './support/DonateContext';
-import { FileText, QrCode, Crop, Coffee } from 'lucide-react';
+import { FileText, QrCode, Crop, Coffee, ArrowLeftRight } from 'lucide-react';
 
 export function Header() {
   const { theme } = useTheme();
@@ -68,6 +68,13 @@ export function Header() {
             >
               <Crop className="w-3.5 h-3.5 text-brand-500" />
               <span>Image Editor</span>
+            </Link>
+            <Link
+              href="/tools/file-converter"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-900 transition"
+            >
+              <ArrowLeftRight className="w-3.5 h-3.5 text-brand-500" />
+              <span>File Converter</span>
             </Link>
           </div>
 

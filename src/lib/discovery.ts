@@ -198,6 +198,83 @@ export function scoreTool(query: string, tool: Tool): MatchResult {
       score += 50;
       matchedTerms.add('crop/rotate/compress image');
     }
+  } else if (tool.id === 'file-converter') {
+    const unsupportedFormats = [
+      'mp3',
+      'mp4',
+      'wav',
+      'aac',
+      'flac',
+      'ogg',
+      'mov',
+      'avi',
+      'mkv',
+      'webm',
+      'video',
+      'audio',
+      'music',
+      'song',
+      'voice',
+      'docx',
+      'doc',
+      'xlsx',
+      'xls',
+      'pptx',
+      'ppt',
+      'epub',
+      'mobi',
+      'zip',
+      'rar',
+      '7z',
+      'tar',
+      'currency',
+      'usd',
+      'eur',
+      'bdt',
+    ];
+    const hasUnsupportedFormat = unsupportedFormats.some((u) => tokens.includes(u));
+    if (hasUnsupportedFormat) {
+      return {
+        tool,
+        score: 0,
+        matchedTerms: [],
+        reason: '',
+      };
+    }
+
+    const supportedDataFormats = [
+      'json',
+      'csv',
+      'tsv',
+      'yaml',
+      'yml',
+      'xml',
+      'markdown',
+      'md',
+      'html',
+      'txt',
+      'pdf',
+    ];
+    const hasDataFormat = supportedDataFormats.some((f) => tokens.includes(f));
+    const hasConvertAction =
+      tokens.includes('convert') ||
+      tokens.includes('converter') ||
+      tokens.includes('conversion') ||
+      tokens.includes('turn') ||
+      tokens.includes('export') ||
+      tokens.includes('lossless');
+
+    if (
+      hasDataFormat ||
+      (hasConvertAction &&
+        (tokens.includes('file') ||
+          tokens.includes('files') ||
+          tokens.includes('data') ||
+          tokens.includes('format')))
+    ) {
+      score += 55;
+      matchedTerms.add('lossless file conversion');
+    }
   }
 
   return {
@@ -344,7 +421,7 @@ function detectConversationalIntent(
     return {
       intent: 'greeting',
       replyText:
-        "Hello! 👋 I'm the **iodye** assistant. I can help you get everyday tasks done right in your browser.\n\nWhat tool are you looking for today? You can ask me to **count words**, **create a QR code**, or **crop & compress an image** — or pick a tool below:",
+        "Hello! 👋 I'm the **iodye** assistant. I can help you get everyday tasks done right in your browser.\n\nWhat tool are you looking for today? You can ask me to **count words**, **create a QR code**, **crop & compress an image**, or **convert files safely** — or pick a tool below:",
       showTools: true,
     };
   }
@@ -354,7 +431,7 @@ function detectConversationalIntent(
     return {
       intent: 'smalltalk',
       replyText:
-        "I'm doing great and ready to help! ⚡ Tell me what kind of tool or task you'd like to do today — like editing an image, counting words, or making a QR code — and I'll open it right up for you:",
+        "I'm doing great and ready to help! ⚡ Tell me what kind of tool or task you'd like to do today — like converting files cleanly, editing an image, counting words, or making a QR code — and I'll open it right up for you:",
       showTools: true,
     };
   }
@@ -374,7 +451,7 @@ function detectConversationalIntent(
     return {
       intent: 'gratitude',
       replyText:
-        "You're very welcome! 😊 Let me know anytime you need another tool — whether it's counting words, generating a QR code, or editing an image.",
+        "You're very welcome! 😊 Let me know anytime you need another tool — whether it's counting words, generating a QR code, editing an image, or converting files.",
       showTools: false,
     };
   }
@@ -394,7 +471,7 @@ function detectConversationalIntent(
     return {
       intent: 'chitchat',
       replyText:
-        'I\'m built specifically to help you find and use everyday tools on **iodye**! 🛠️\n\nTell me what you\'d like to do — for example, *"crop an image to 50KB"*, *"create a Wi-Fi QR code"*, or *"count words in my document"* — or choose a tool below:',
+        'I\'m built specifically to help you find and use everyday tools on **iodye**! 🛠️\n\nTell me what you\'d like to do — for example, *"convert CSV to JSON"*, *"crop an image to 50KB"*, *"create a Wi-Fi QR code"*, or *"count words in my document"* — or choose a tool below:',
       showTools: true,
     };
   }
@@ -504,6 +581,8 @@ export function discoverTools(query: string): DiscoveryResponse {
       replyText = `${prefix}Try our **QR Code Generator** to create high-resolution scannable QR codes with instant download.`;
     } else if (topMatch.tool.id === 'image-editor') {
       replyText = `${prefix}Try our **Image Editor** to crop, rotate, enhance, and optimize file size to 50KB, 1MB, or custom dimensions directly on your device.`;
+    } else if (topMatch.tool.id === 'file-converter') {
+      replyText = `${prefix}Try our **File Converter** to safely convert JSON, CSV, TSV, YAML, XML, Markdown, HTML, TXT, and images to PDF/PNG/WebP on your device without losing data.`;
     }
 
     return {
@@ -531,7 +610,7 @@ export function discoverTools(query: string): DiscoveryResponse {
   const subject = extractRequestedSubject(trimmed);
   return {
     type: 'no_match',
-    replyText: `I don't currently have a tool for "${subject}" — right now I can help with **Word Counter**, **QR Code Generator**, and **Image Editor**.\n\nWe're constantly adding new privacy-first tools based on what you need. You can request this tool below, or try one of our current tools:`,
+    replyText: `I don't currently have a tool for "${subject}" — right now I can help with **Word Counter**, **QR Code Generator**, **Image Editor**, and **File Converter**.\n\nWe're constantly adding new privacy-first tools based on what you need. You can request this tool below, or try one of our current tools:`,
     matchedTools: availableTools,
     requestedSubject: subject,
     confidence: topMatch ? topMatch.score : 0,

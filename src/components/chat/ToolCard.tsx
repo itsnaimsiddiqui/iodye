@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ArrowRight, FileText, QrCode, ShieldCheck, Sparkles, Crop } from 'lucide-react';
+import { ArrowRight, FileText, QrCode, ShieldCheck, Sparkles, Crop, ArrowLeftRight } from 'lucide-react';
 import { Tool } from '@/types/tool';
 
 interface ToolCardProps {
@@ -17,6 +17,8 @@ export function ToolCard({ tool }: ToolCardProps) {
       ? QrCode
       : tool.id === 'image-editor'
       ? Crop
+      : tool.id === 'file-converter'
+      ? ArrowLeftRight
       : Sparkles;
 
   return (

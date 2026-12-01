@@ -3,10 +3,15 @@ import { discoverTools, scoreTool, extractRequestedSubject } from '../discovery'
 import { getAllTools, getAvailableTools, getToolById, getToolByRoute } from '../registry';
 
 describe('Tool Registry', () => {
-  it('contains available tools including image editor', () => {
+  it('contains available tools including image editor and file converter', () => {
     const available = getAvailableTools();
-    expect(available).toHaveLength(3);
-    expect(available.map((t) => t.id)).toEqual(['word-counter', 'qr-code-generator', 'image-editor']);
+    expect(available).toHaveLength(4);
+    expect(available.map((t) => t.id)).toEqual([
+      'word-counter',
+      'qr-code-generator',
+      'image-editor',
+      'file-converter',
+    ]);
   });
 
   it('retrieves tools by ID', () => {
@@ -22,6 +27,10 @@ describe('Tool Registry', () => {
     const imageEditor = getToolById('image-editor');
     expect(imageEditor).toBeDefined();
     expect(imageEditor?.name).toBe('Image Editor');
+
+    const fileConverter = getToolById('file-converter');
+    expect(fileConverter).toBeDefined();
+    expect(fileConverter?.name).toBe('File Converter');
   });
 
   it('retrieves tools by route', () => {
@@ -33,6 +42,9 @@ describe('Tool Registry', () => {
 
     const editorTool = getToolByRoute('/tools/image-editor');
     expect(editorTool?.id).toBe('image-editor');
+
+    const converterTool = getToolByRoute('/tools/file-converter');
+    expect(converterTool?.id).toBe('file-converter');
   });
 });
 
@@ -91,6 +103,22 @@ describe('Discovery Engine', () => {
     }
   });
 
+  it('matches File Converter queries and synonyms', () => {
+    const queries = [
+      'Convert CSV to JSON without losing data',
+      'turn yaml into json',
+      'convert markdown to html',
+      'png to pdf lossless converter',
+      'I need a file format converter',
+    ];
+
+    for (const q of queries) {
+      const res = discoverTools(q);
+      expect(res.type).toBe('match');
+      expect(res.topMatch?.id).toBe('file-converter');
+    }
+  });
+
   it('handles typos with fuzzy matching', () => {
     const res1 = discoverTools('wordcoutn my document');
     expect(res1.type).toBe('match');
@@ -109,7 +137,7 @@ describe('Discovery Engine', () => {
       expect(res.type).toBe('conversation');
       expect(res.intent).toBe('greeting');
       expect(res.replyText.toLowerCase()).toContain('what tool');
-      expect(res.matchedTools).toHaveLength(3);
+      expect(res.matchedTools).toHaveLength(4);
     }
   });
 
@@ -120,7 +148,7 @@ describe('Discovery Engine', () => {
       const res = discoverTools(q);
       expect(res.type).toBe('conversation');
       expect(res.intent).toBe('smalltalk');
-      expect(res.matchedTools).toHaveLength(3);
+      expect(res.matchedTools).toHaveLength(4);
     }
   });
 
@@ -131,7 +159,7 @@ describe('Discovery Engine', () => {
       const res = discoverTools(q);
       expect(res.type).toBe('conversation');
       expect(res.intent).toBe('identity_help');
-      expect(res.matchedTools).toHaveLength(3);
+      expect(res.matchedTools).toHaveLength(4);
     }
   });
 
@@ -154,7 +182,7 @@ describe('Discovery Engine', () => {
       const res = discoverTools(c);
       expect(res.type).toBe('conversation');
       expect(res.intent).toBe('chitchat');
-      expect(res.matchedTools).toHaveLength(3);
+      expect(res.matchedTools).toHaveLength(4);
     }
   });
 
@@ -170,12 +198,16 @@ describe('Discovery Engine', () => {
     expect(res1.type).toBe('no_match');
     expect(res1.requestedSubject).toBe('mp3 conveter');
     expect(res1.replyText).toContain('I don\'t currently have a tool for "mp3 conveter"');
-    expect(res1.matchedTools).toHaveLength(3);
+    expect(res1.matchedTools).toHaveLength(4);
 
     const res2 = discoverTools('I want to convert video to mp3');
     expect(res2.type).toBe('no_match');
     expect(res2.requestedSubject).toBe('convert video to mp3');
     expect(res2.replyText).toContain('I don\'t currently have a tool for "convert video to mp3"');
+
+    const res3 = discoverTools('I need an mp3 converter');
+    expect(res3.type).toBe('no_match');
+    expect(res3.requestedSubject).toBe('mp3 converter');
   });
 
   it('extracts clean tool subjects from natural language sentences', () => {

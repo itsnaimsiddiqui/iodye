@@ -13,6 +13,7 @@ import {
   Wifi,
   AlignLeft,
   Crop,
+  ArrowLeftRight,
 } from 'lucide-react';
 import { ChatMessage } from '@/types/tool';
 import { discoverTools } from '@/lib/discovery';
@@ -36,9 +37,9 @@ const SUGGESTED_PROMPTS = [
     prompt: 'I want to crop, rotate, and compress my photo.',
   },
   {
-    id: 'wifi',
-    title: 'Create Wi-Fi QR code',
-    prompt: 'Create a scannable Wi-Fi QR code for guests.',
+    id: 'convert',
+    title: 'Convert files without data loss',
+    prompt: 'Convert CSV or JSON files without losing data.',
   },
 ];
 
@@ -230,6 +231,7 @@ export function ChatInterface() {
                     {item.id === 'words' && <FileText className="w-3.5 h-3.5" />}
                     {item.id === 'qr' && <QrCode className="w-3.5 h-3.5" />}
                     {item.id === 'image' && <Crop className="w-3.5 h-3.5" />}
+                    {item.id === 'convert' && <ArrowLeftRight className="w-3.5 h-3.5" />}
                     {item.id === 'wifi' && <Wifi className="w-3.5 h-3.5" />}
                   </div>
                   <span className="text-xs font-medium text-slate-700 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-slate-100 transition-colors">
