@@ -59,7 +59,7 @@ export function FaviconGenerator() {
     emoji: '🚀',
   });
 
-  const [siteTitle, setSiteTitle] = useState('iodye Studio');
+  const [siteTitle, setSiteTitle] = useState('iodye studio');
   const [sourceImageEl, setSourceImageEl] = useState<HTMLImageElement | null>(null);
   const [sourceImageName, setSourceImageName] = useState<string>('');
   const [assets, setAssets] = useState<GeneratedFaviconAsset[]>([]);
@@ -295,11 +295,10 @@ export function FaviconGenerator() {
                   key={tab.id}
                   type="button"
                   onClick={() => setConfig((prev) => ({ ...prev, mode: tab.id as FaviconSourceMode }))}
-                  className={`py-2 px-2 rounded-xl font-medium transition flex items-center justify-center gap-1.5 ${
-                    isActive
-                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
+                  className={`py-2 px-2 rounded-xl font-medium transition flex items-center justify-center gap-1.5 ${isActive
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
                   <span>{tab.label}</span>
@@ -367,11 +366,10 @@ export function FaviconGenerator() {
                       key={em}
                       type="button"
                       onClick={() => setConfig((prev) => ({ ...prev, emoji: em }))}
-                      className={`w-9 h-9 rounded-xl border text-base flex items-center justify-center transition ${
-                        config.emoji === em
-                          ? 'border-brand-500 bg-brand-50 dark:bg-brand-950/40'
-                          : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
-                      }`}
+                      className={`w-9 h-9 rounded-xl border text-base flex items-center justify-center transition ${config.emoji === em
+                        ? 'border-brand-500 bg-brand-50 dark:bg-brand-950/40'
+                        : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
                     >
                       {em}
                     </button>
@@ -394,11 +392,10 @@ export function FaviconGenerator() {
                   if (f) handleImageFile(f);
                 }}
                 onClick={() => fileInputRef.current?.click()}
-                className={`border-2 border-dashed rounded-2xl p-5 text-center cursor-pointer transition ${
-                  isDragging
-                    ? 'border-brand-500 bg-brand-50/40 dark:bg-brand-950/30'
-                    : 'border-slate-300 dark:border-slate-700 hover:border-brand-500/60'
-                }`}
+                className={`border-2 border-dashed rounded-2xl p-5 text-center cursor-pointer transition ${isDragging
+                  ? 'border-brand-500 bg-brand-50/40 dark:bg-brand-950/30'
+                  : 'border-slate-300 dark:border-slate-700 hover:border-brand-500/60'
+                  }`}
               >
                 <Upload className="w-6 h-6 mx-auto text-brand-500 mb-2" />
                 <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
@@ -427,11 +424,10 @@ export function FaviconGenerator() {
                     key={s.id}
                     type="button"
                     onClick={() => setConfig((prev) => ({ ...prev, shape: s.id }))}
-                    className={`py-2 px-2 rounded-xl text-xs font-medium border transition ${
-                      config.shape === s.id
-                        ? 'border-brand-500 bg-brand-50/70 dark:bg-brand-950/40 text-brand-700 dark:text-brand-300'
-                        : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
-                    }`}
+                    className={`py-2 px-2 rounded-xl text-xs font-medium border transition ${config.shape === s.id
+                      ? 'border-brand-500 bg-brand-50/70 dark:bg-brand-950/40 text-brand-700 dark:text-brand-300'
+                      : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
+                      }`}
                   >
                     {s.label}
                   </button>
@@ -574,7 +570,7 @@ export function FaviconGenerator() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {/* Light Chrome Tab Mockup */}
               <div className="rounded-2xl bg-slate-100 p-3 border border-slate-200">
-                <div className="bg-white rounded-t-xl px-3 py-2 flex items-center gap-2.5 shadow-2xs border border-b-0 border-slate-200/80 max-w-[220px]">
+                <div className="bg-white rounded-t-xl px-3 py-2 flex items-center gap-2.5 shadow-2xs border border-b-0 border-slate-200/80">
                   {preview32 ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={preview32.dataUrl} alt="Light tab icon" className="w-4 h-4 shrink-0" />
@@ -592,7 +588,7 @@ export function FaviconGenerator() {
 
               {/* Dark Chrome Tab Mockup */}
               <div className="rounded-2xl bg-slate-950 p-3 border border-slate-800">
-                <div className="bg-slate-800 rounded-t-xl px-3 py-2 flex items-center gap-2.5 border border-b-0 border-slate-700 max-w-[220px]">
+                <div className="bg-slate-800 rounded-t-xl px-3 py-2 flex items-center gap-2.5 border border-b-0 border-slate-700">
                   {preview32 ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={preview32.dataUrl} alt="Dark tab icon" className="w-4 h-4 shrink-0" />
