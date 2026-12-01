@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   formatRecordingDuration,
   buildDisplayMediaConstraints,
+  summarizeCapturedAudio,
   getPreferredRecordingMimeType,
   isMp4RecordingSupported,
   buildRecordingFileName,
@@ -20,9 +21,14 @@ describe('Screen Recorder Core Logic', () => {
   });
 
   describe('buildDisplayMediaConstraints', () => {
-    it('builds constraints for auto quality without fixed dimensions', () => {
+    it('builds constraints for auto quality with full-fidelity systemAudio flags', () => {
       const c = buildDisplayMediaConstraints('auto', 30, true);
-      expect(c.audio).toBe(true);
+      expect(c.systemAudio).toBe('include');
+      expect(c.audio).toEqual({
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+      });
       expect(c.video).toEqual({ frameRate: { ideal: 30 } });
     });
 
@@ -36,23 +42,37 @@ describe('Screen Recorder Core Logic', () => {
         audio: false,
       });
 
-      expect(buildDisplayMediaConstraints('720p', 30, true)).toEqual({
-        video: {
-          frameRate: { ideal: 30 },
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-        },
-        audio: true,
+      const hd = buildDisplayMediaConstraints('720p', 30, true);
+      expect(hd.video).toEqual({
+        frameRate: { ideal: 30 },
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
       });
+      expect(hd.systemAudio).toBe('include');
 
-      expect(buildDisplayMediaConstraints('4k', 60, true)).toEqual({
-        video: {
-          frameRate: { ideal: 60 },
-          width: { ideal: 3840 },
-          height: { ideal: 2160 },
-        },
-        audio: true,
+      const uhd = buildDisplayMediaConstraints('4k', 60, true);
+      expect(uhd.video).toEqual({
+        frameRate: { ideal: 60 },
+        width: { ideal: 3840 },
+        height: { ideal: 2160 },
       });
+      expect(uhd.systemAudio).toBe('include');
+    });
+  });
+
+  describe('summarizeCapturedAudio', () => {
+    it('reports active system and mic tracks accurately', () => {
+      const both = summarizeCapturedAudio(true, true, true);
+      expect(both.label).toBe('System/Tab Audio + Mic');
+      expect(both.missingSystemWarning).toBeUndefined();
+
+      const sysOnly = summarizeCapturedAudio(true, false, true);
+      expect(sysOnly.label).toBe('System/Tab Audio Active');
+      expect(sysOnly.missingSystemWarning).toBeUndefined();
+
+      const missingSys = summarizeCapturedAudio(false, false, true);
+      expect(missingSys.label).toBe('Video Only (Muted)');
+      expect(missingSys.missingSystemWarning).toContain('No system audio track');
     });
   });
 

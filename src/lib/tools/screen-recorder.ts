@@ -55,14 +55,28 @@ export function formatRecordingDuration(totalSeconds: number): string {
   return `${pad(minutes)}:${pad(seconds)}`;
 }
 
+export interface ExtendedDisplayMediaOptions extends DisplayMediaStreamOptions {
+  systemAudio?: 'include' | 'exclude';
+  surfaceSwitching?: 'include' | 'exclude';
+}
+
+export interface AudioCaptureSummary {
+  hasSystem: boolean;
+  hasMic: boolean;
+  label: string;
+  missingSystemWarning?: string;
+}
+
 /**
- * Builds getDisplayMedia constraints for selected quality, FPS, and audio preference
+ * Builds getDisplayMedia constraints for selected quality, FPS, and system/tab audio preference.
+ * Disables speech-only DSP (echoCancellation/noiseSuppression/autoGainControl) on system audio
+ * and sets Chromium's systemAudio: 'include' hint for full-fidelity system audio capture.
  */
 export function buildDisplayMediaConstraints(
   quality: RecordingQuality,
   fps: RecordingFrameRate,
   includeSystemAudio: boolean
-): DisplayMediaStreamOptions {
+): ExtendedDisplayMediaOptions {
   const videoConstraints: MediaTrackConstraints = {
     frameRate: { ideal: fps },
   };
@@ -78,9 +92,53 @@ export function buildDisplayMediaConstraints(
     videoConstraints.height = { ideal: 720 };
   }
 
-  return {
+  const options: ExtendedDisplayMediaOptions = {
     video: videoConstraints,
-    audio: includeSystemAudio,
+    audio: includeSystemAudio
+      ? {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+        }
+      : false,
+  };
+
+  if (includeSystemAudio) {
+    options.systemAudio = 'include';
+    options.surfaceSwitching = 'include';
+  }
+
+  return options;
+}
+
+/**
+ * Summarizes which audio tracks were actually captured by the browser
+ */
+export function summarizeCapturedAudio(
+  hasSystemAudioTrack: boolean,
+  hasMicAudioTrack: boolean,
+  systemAudioRequested: boolean
+): AudioCaptureSummary {
+  let label = 'Video Only (Muted)';
+  if (hasSystemAudioTrack && hasMicAudioTrack) {
+    label = 'System/Tab Audio + Mic';
+  } else if (hasSystemAudioTrack) {
+    label = 'System/Tab Audio Active';
+  } else if (hasMicAudioTrack) {
+    label = 'Microphone Audio Only';
+  }
+
+  let missingSystemWarning: string | undefined;
+  if (systemAudioRequested && !hasSystemAudioTrack) {
+    missingSystemWarning =
+      'No system audio track was provided by the browser. To capture audio cleanly: select a Browser Tab and enable "Share tab audio", or on Windows enable "Also share system audio" for Entire Screen (on macOS, browsers restrict full-system audio outside Browser Tabs unless using a virtual audio input like BlackHole).';
+  }
+
+  return {
+    hasSystem: hasSystemAudioTrack,
+    hasMic: hasMicAudioTrack,
+    label,
+    missingSystemWarning,
   };
 }
 
@@ -176,10 +234,10 @@ export function stopAllStreamTracks(streams: Array<MediaStream | null | undefine
  * Mixes system/tab audio and microphone audio into a single MediaStream using Web Audio API.
  * Returns the combined stream plus an optional AudioContext to close cleanly on stop.
  */
-export function combineCaptureStreams(
+export async function combineCaptureStreams(
   displayStream: MediaStream,
   micStream: MediaStream | null
-): { combinedStream: MediaStream; audioContext: AudioContext | null } {
+): Promise<{ combinedStream: MediaStream; audioContext: AudioContext | null }> {
   const videoTracks = displayStream.getVideoTracks();
   const displayAudioTracks = displayStream.getAudioTracks();
   const micAudioTracks = micStream ? micStream.getAudioTracks() : [];
@@ -211,6 +269,9 @@ export function combineCaptureStreams(
     window.AudioContext ||
     (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   const audioContext = new AudioCtx();
+  if (audioContext.state === 'suspended') {
+    await audioContext.resume();
+  }
   const destination = audioContext.createMediaStreamDestination();
 
   const sysSource = audioContext.createMediaStreamSource(new MediaStream(displayAudioTracks));

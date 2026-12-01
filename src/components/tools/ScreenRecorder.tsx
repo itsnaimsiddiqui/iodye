@@ -22,9 +22,11 @@ import {
   RecordingFrameRate,
   PreferredRecordingFormat,
   SelectedMimeFormat,
+  AudioCaptureSummary,
   checkScreenRecorderSupport,
   formatRecordingDuration,
   buildDisplayMediaConstraints,
+  summarizeCapturedAudio,
   getPreferredRecordingMimeType,
   isMp4RecordingSupported,
   buildRecordingFileName,
@@ -64,6 +66,7 @@ export function ScreenRecorder() {
   });
   const [recordedUrl, setRecordedUrl] = useState<string | null>(null);
   const [finalBlobSize, setFinalBlobSize] = useState<number>(0);
+  const [audioSummary, setAudioSummary] = useState<AudioCaptureSummary | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [warningMsg, setWarningMsg] = useState<string | null>(null);
 
@@ -155,7 +158,22 @@ export function ScreenRecorder() {
     try {
       // 1. Prompt user to pick Screen, Window, or Browser Tab
       const displayConstraints = buildDisplayMediaConstraints(quality, fps, includeSystemAudio);
-      const displayStream = await navigator.mediaDevices.getDisplayMedia(displayConstraints);
+      let displayStream: MediaStream;
+      try {
+        displayStream = await navigator.mediaDevices.getDisplayMedia(displayConstraints);
+      } catch (constraintErr) {
+        // Fallback for browsers that reject Chromium systemAudio / audio constraint objects
+        if (
+          constraintErr instanceof DOMException &&
+          (constraintErr.name === 'NotAllowedError' || constraintErr.name === 'AbortError')
+        ) {
+          throw constraintErr;
+        }
+        displayStream = await navigator.mediaDevices.getDisplayMedia({
+          video: displayConstraints.video,
+          audio: includeSystemAudio,
+        });
+      }
       displayStreamRef.current = displayStream;
 
       // Capture actual video resolution for HUD display
@@ -169,6 +187,7 @@ export function ScreenRecorder() {
 
       // 2. Optionally capture Microphone audio
       let micStream: MediaStream | null = null;
+      let micWarning: string | undefined;
       if (includeMic) {
         try {
           micStream = await navigator.mediaDevices.getUserMedia({
@@ -181,14 +200,25 @@ export function ScreenRecorder() {
           });
           micStreamRef.current = micStream;
         } catch {
-          setWarningMsg(
-            'Microphone permission was denied or unavailable. Continuing screen capture without mic audio.'
-          );
+          micWarning =
+            'Microphone permission was denied or unavailable. Continuing screen capture without mic audio.';
         }
       }
 
+      // Inspect captured audio tracks so the user gets immediate honest feedback
+      const hasSystemTrack = displayStream.getAudioTracks().length > 0;
+      const hasMicTrack = Boolean(micStream && micStream.getAudioTracks().length > 0);
+      const summary = summarizeCapturedAudio(hasSystemTrack, hasMicTrack, includeSystemAudio);
+      setAudioSummary(summary);
+
+      if (micWarning) {
+        setWarningMsg(micWarning);
+      } else if (summary.missingSystemWarning) {
+        setWarningMsg(summary.missingSystemWarning);
+      }
+
       // 3. Combine video + mixed audio streams
-      const { combinedStream, audioContext } = combineCaptureStreams(displayStream, micStream);
+      const { combinedStream, audioContext } = await combineCaptureStreams(displayStream, micStream);
       audioContextRef.current = audioContext;
 
       // 4. Negotiate best supported codec & container
@@ -312,6 +342,7 @@ export function ScreenRecorder() {
     setRecordedBytes(0);
     setElapsedSeconds(0);
     setCapturedResolution(null);
+    setAudioSummary(null);
     setErrorMsg(null);
     setWarningMsg(null);
     setStatus('idle');
@@ -556,8 +587,8 @@ export function ScreenRecorder() {
               <span>{status === 'starting' ? 'Waiting for screen selection...' : 'Start Screen Recording'}</span>
             </button>
 
-            <p className="text-[11px] text-slate-400 dark:text-slate-500 text-center">
-              Your browser will ask which screen, app window, or tab you want to share.
+            <p className="text-[11px] text-slate-400 dark:text-slate-500 text-center max-w-md">
+              To capture system sound: enable <strong>&ldquo;Share tab audio&rdquo;</strong> when picking a Chrome/Edge Tab, or <strong>&ldquo;Also share system audio&rdquo;</strong> on Windows. (On macOS, browsers only expose Tab audio directly unless routing via a virtual audio device like BlackHole.)
             </p>
           </div>
         </div>
@@ -567,7 +598,7 @@ export function ScreenRecorder() {
       {(status === 'recording' || status === 'paused') && (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 flex-wrap">
               {status === 'recording' ? (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 text-xs font-bold border border-rose-200 dark:border-rose-900">
                   <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
@@ -583,6 +614,23 @@ export function ScreenRecorder() {
               <span className="font-mono text-base font-bold text-slate-900 dark:text-slate-100">
                 {formatRecordingDuration(elapsedSeconds)}
               </span>
+
+              {audioSummary && (
+                <span
+                  className={`inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-0.5 rounded-full ${
+                    audioSummary.hasSystem || audioSummary.hasMic
+                      ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-900/50'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {audioSummary.hasSystem || audioSummary.hasMic ? (
+                    <Volume2 className="w-3 h-3" />
+                  ) : (
+                    <VolumeX className="w-3 h-3" />
+                  )}
+                  <span>{audioSummary.label}</span>
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-2 text-xs font-mono text-slate-500 dark:text-slate-400">
