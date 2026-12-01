@@ -51,10 +51,22 @@ export function Footer() {
             File Converter
           </Link>
           <Link
+            href="/tools/screen-recorder"
+            className="hover:text-slate-900 dark:hover:text-slate-200 transition"
+          >
+            Screen Recorder
+          </Link>
+          <Link
             href="/tools/file-converter"
             className="hover:text-slate-900 dark:hover:text-slate-200 transition"
           >
             File Converter
+          </Link>
+          <Link
+            href="/tools/screen-recorder"
+            className="hover:text-slate-900 dark:hover:text-slate-200 transition"
+          >
+            Screen Recorder
           </Link>
           <span>•</span>
           <span>© {new Date().getFullYear()} iodye. All rights reserved.</span>

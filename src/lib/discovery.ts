@@ -275,6 +275,17 @@ export function scoreTool(query: string, tool: Tool): MatchResult {
       score += 55;
       matchedTerms.add('lossless file conversion');
     }
+  } else if (tool.id === 'screen-recorder') {
+    if (
+      tokens.includes('screencast') ||
+      tokens.includes('screencapture') ||
+      ((tokens.includes('screen') || tokens.includes('tab') || tokens.includes('desktop') || tokens.includes('window')) &&
+        (tokens.includes('record') || tokens.includes('recorder') || tokens.includes('recording') || tokens.includes('capture'))) ||
+      (tokens.includes('record') && tokens.includes('video'))
+    ) {
+      score += 60;
+      matchedTerms.add('record screen & audio');
+    }
   }
 
   return {
@@ -583,6 +594,8 @@ export function discoverTools(query: string): DiscoveryResponse {
       replyText = `${prefix}Try our **Image Editor** to crop, rotate, enhance, and optimize file size to 50KB, 1MB, or custom dimensions directly on your device.`;
     } else if (topMatch.tool.id === 'file-converter') {
       replyText = `${prefix}Try our **File Converter** to safely convert JSON, CSV, TSV, YAML, XML, Markdown, HTML, TXT, and images to PDF/PNG/WebP on your device without losing data.`;
+    } else if (topMatch.tool.id === 'screen-recorder') {
+      replyText = `${prefix}Try our **Screen Recorder** to capture your screen, app window, or browser tab with audio right in your browser — with zero watermarks.`;
     }
 
     return {
@@ -610,7 +623,7 @@ export function discoverTools(query: string): DiscoveryResponse {
   const subject = extractRequestedSubject(trimmed);
   return {
     type: 'no_match',
-    replyText: `I don't currently have a tool for "${subject}" — right now I can help with **Word Counter**, **QR Code Generator**, **Image Editor**, and **File Converter**.\n\nWe're constantly adding new privacy-first tools based on what you need. You can request this tool below, or try one of our current tools:`,
+    replyText: `I don't currently have a tool for "${subject}" — right now I can help with **Word Counter**, **QR Code Generator**, **Image Editor**, **File Converter**, and **Screen Recorder**.\n\nWe're constantly adding new privacy-first tools based on what you need. You can request this tool below, or try one of our current tools:`,
     matchedTools: availableTools,
     requestedSubject: subject,
     confidence: topMatch ? topMatch.score : 0,

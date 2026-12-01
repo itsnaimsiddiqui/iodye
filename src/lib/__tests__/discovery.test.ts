@@ -3,14 +3,15 @@ import { discoverTools, scoreTool, extractRequestedSubject } from '../discovery'
 import { getAllTools, getAvailableTools, getToolById, getToolByRoute } from '../registry';
 
 describe('Tool Registry', () => {
-  it('contains available tools including image editor and file converter', () => {
+  it('contains available tools including file converter and screen recorder', () => {
     const available = getAvailableTools();
-    expect(available).toHaveLength(4);
+    expect(available).toHaveLength(5);
     expect(available.map((t) => t.id)).toEqual([
       'word-counter',
       'qr-code-generator',
       'image-editor',
       'file-converter',
+      'screen-recorder',
     ]);
   });
 
@@ -31,6 +32,10 @@ describe('Tool Registry', () => {
     const fileConverter = getToolById('file-converter');
     expect(fileConverter).toBeDefined();
     expect(fileConverter?.name).toBe('File Converter');
+
+    const screenRecorder = getToolById('screen-recorder');
+    expect(screenRecorder).toBeDefined();
+    expect(screenRecorder?.name).toBe('Screen Recorder');
   });
 
   it('retrieves tools by route', () => {
@@ -45,6 +50,9 @@ describe('Tool Registry', () => {
 
     const converterTool = getToolByRoute('/tools/file-converter');
     expect(converterTool?.id).toBe('file-converter');
+
+    const recorderTool = getToolByRoute('/tools/screen-recorder');
+    expect(recorderTool?.id).toBe('screen-recorder');
   });
 });
 
@@ -119,6 +127,21 @@ describe('Discovery Engine', () => {
     }
   });
 
+  it('matches Screen Recorder queries and synonyms', () => {
+    const queries = [
+      'I want to record my screen with audio',
+      'free screen recorder no watermark',
+      'capture browser tab video',
+      'screencast my desktop in 1080p',
+    ];
+
+    for (const q of queries) {
+      const res = discoverTools(q);
+      expect(res.type).toBe('match');
+      expect(res.topMatch?.id).toBe('screen-recorder');
+    }
+  });
+
   it('handles typos with fuzzy matching', () => {
     const res1 = discoverTools('wordcoutn my document');
     expect(res1.type).toBe('match');
@@ -137,7 +160,7 @@ describe('Discovery Engine', () => {
       expect(res.type).toBe('conversation');
       expect(res.intent).toBe('greeting');
       expect(res.replyText.toLowerCase()).toContain('what tool');
-      expect(res.matchedTools).toHaveLength(4);
+      expect(res.matchedTools).toHaveLength(5);
     }
   });
 
@@ -148,7 +171,7 @@ describe('Discovery Engine', () => {
       const res = discoverTools(q);
       expect(res.type).toBe('conversation');
       expect(res.intent).toBe('smalltalk');
-      expect(res.matchedTools).toHaveLength(4);
+      expect(res.matchedTools).toHaveLength(5);
     }
   });
 
@@ -159,7 +182,7 @@ describe('Discovery Engine', () => {
       const res = discoverTools(q);
       expect(res.type).toBe('conversation');
       expect(res.intent).toBe('identity_help');
-      expect(res.matchedTools).toHaveLength(4);
+      expect(res.matchedTools).toHaveLength(5);
     }
   });
 
@@ -182,7 +205,7 @@ describe('Discovery Engine', () => {
       const res = discoverTools(c);
       expect(res.type).toBe('conversation');
       expect(res.intent).toBe('chitchat');
-      expect(res.matchedTools).toHaveLength(4);
+      expect(res.matchedTools).toHaveLength(5);
     }
   });
 
@@ -198,7 +221,7 @@ describe('Discovery Engine', () => {
     expect(res1.type).toBe('no_match');
     expect(res1.requestedSubject).toBe('mp3 conveter');
     expect(res1.replyText).toContain('I don\'t currently have a tool for "mp3 conveter"');
-    expect(res1.matchedTools).toHaveLength(4);
+    expect(res1.matchedTools).toHaveLength(5);
 
     const res2 = discoverTools('I want to convert video to mp3');
     expect(res2.type).toBe('no_match');
