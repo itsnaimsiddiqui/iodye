@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
-import { X, Send, CheckCircle2, Sparkles } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, Send, CheckCircle2, Sparkles, ExternalLink, AlertCircle } from 'lucide-react';
 
 interface ToolRequestModalProps {
   isOpen: boolean;
@@ -9,38 +9,135 @@ interface ToolRequestModalProps {
   onClose: () => void;
 }
 
+const GITHUB_ISSUES_BASE_URL = 'https://github.com/itsnaimsiddiqui/iodye/issues/new';
+
 export function ToolRequestModal({ isOpen, initialQuery = '', onClose }: ToolRequestModalProps) {
   const [toolName, setToolName] = useState(initialQuery);
   const [details, setDetails] = useState('');
   const [email, setEmail] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [deliveredRemotely, setDeliveredRemotely] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const web3FormsKey = process.env.NEXT_PUBLIC_WEB3FORMS_KEY;
+  const customEndpoint = process.env.NEXT_PUBLIC_TOOL_REQUEST_ENDPOINT;
+
+  // Sync form state whenever modal opens with a new query
+  useEffect(() => {
+    if (isOpen) {
+      setToolName(initialQuery || '');
+      setDetails('');
+      setSubmitted(false);
+      setDeliveredRemotely(false);
+      setSubmitError(null);
+    }
+  }, [isOpen, initialQuery]);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!toolName.trim()) return;
+  const buildGitHubIssueUrl = () => {
+    const title = `[Tool Request] ${toolName.trim() || 'New Tool'}`;
+    const bodyLines = [
+      `### Requested Tool`,
+      toolName.trim(),
+      '',
+      `### What it should do`,
+      details.trim() || '_No additional details provided._',
+      '',
+      email.trim() ? `**Contact:** ${email.trim()}` : '',
+      `_Submitted via iodye.com_`,
+    ].filter(Boolean);
 
-    // Save request in localStorage for persistence without needing an external database
+    const params = new URLSearchParams({
+      title,
+      body: bodyLines.join('\n'),
+    });
+    return `${GITHUB_ISSUES_BASE_URL}?${params.toString()}`;
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!toolName.trim() || isSubmitting) return;
+
+    setIsSubmitting(true);
+    setSubmitError(null);
+
+    const payload = {
+      toolName: toolName.trim(),
+      details: details.trim(),
+      email: email.trim(),
+      timestamp: new Date().toISOString(),
+    };
+
+    // Always keep a local browser backup
     try {
       const requests = JSON.parse(localStorage.getItem('iodye_tool_requests') || '[]');
-      requests.push({
-        id: Date.now(),
-        toolName: toolName.trim(),
-        details: details.trim(),
-        email: email.trim(),
-        timestamp: new Date().toISOString(),
-      });
+      requests.push({ id: Date.now(), ...payload });
       localStorage.setItem('iodye_tool_requests', JSON.stringify(requests));
     } catch {
-      // Ignore
+      // Ignore storage errors
     }
 
+    let remoteSuccess = false;
+
+    try {
+      if (web3FormsKey) {
+        const res = await fetch('https://api.web3forms.com/submit', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            access_key: web3FormsKey,
+            subject: `[iodye Tool Request] ${payload.toolName}`,
+            from_name: 'iodye Tool Request',
+            replyto: payload.email || undefined,
+            tool_name: payload.toolName,
+            details: payload.details || 'N/A',
+            user_email: payload.email || 'Not provided',
+          }),
+        });
+        const data = (await res.json()) as { success?: boolean; message?: string };
+        if (!res.ok || !data.success) {
+          throw new Error(data.message || 'Unable to send request right now.');
+        }
+        remoteSuccess = true;
+      } else if (customEndpoint) {
+        const res = await fetch(customEndpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) {
+          throw new Error('Unable to send request right now.');
+        }
+        remoteSuccess = true;
+      }
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error
+          ? `${err.message} You can still send it directly via GitHub Issue below.`
+          : 'Could not reach the request service. You can submit via GitHub Issue below.'
+      );
+      setIsSubmitting(false);
+      return;
+    }
+
+    setDeliveredRemotely(remoteSuccess);
     setSubmitted(true);
-    setTimeout(() => {
-      setSubmitted(false);
-      onClose();
-    }, 2200);
+    setIsSubmitting(false);
+
+    if (remoteSuccess) {
+      setTimeout(() => {
+        setSubmitted(false);
+        onClose();
+      }, 2400);
+    }
   };
 
   return (
@@ -55,23 +152,55 @@ export function ToolRequestModal({ isOpen, initialQuery = '', onClose }: ToolReq
             onClick={onClose}
             type="button"
             className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+            aria-label="Close modal"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {submitted ? (
-          <div className="py-8 flex flex-col items-center justify-center text-center space-y-3">
+          <div className="py-6 flex flex-col items-center justify-center text-center space-y-3">
             <CheckCircle2 className="w-12 h-12 text-emerald-500 animate-bounce" />
             <h4 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              Request Received!
+              {deliveredRemotely ? 'Request Sent!' : 'Request Saved!'}
             </h4>
-            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs">
-              Thank you for helping shape iodye. We prioritize building the most requested privacy-first browser tools.
+            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs leading-relaxed">
+              {deliveredRemotely
+                ? 'Thank you! Your request has been delivered to our team to review for future tools.'
+                : 'Your request is noted. For fastest review by the developer, you can also post it directly to our GitHub tool queue:'}
             </p>
+
+            {!deliveredRemotely && (
+              <div className="flex flex-col w-full gap-2 pt-2">
+                <a
+                  href={buildGitHubIssueUrl()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => onClose()}
+                  className="inline-flex items-center justify-center gap-1.5 w-full px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold shadow-sm transition"
+                >
+                  <span>Post Directly to GitHub</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2 rounded-xl text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 transition"
+                >
+                  Close
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
+            {submitError && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{submitError}</span>
+              </div>
+            )}
+
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5">
                 Tool or Feature Name
@@ -112,21 +241,35 @@ export function ToolRequestModal({ isOpen, initialQuery = '', onClose }: ToolReq
               />
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+            <div className="flex items-center justify-between gap-2 pt-2">
+              <a
+                href={buildGitHubIssueUrl()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 transition"
+                title="Submit via GitHub Issues"
               >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold shadow-sm transition"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>Submit Request</span>
-              </button>
+                <span>GitHub Issue</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold shadow-sm transition disabled:opacity-50"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{isSubmitting ? 'Sending...' : 'Submit Request'}</span>
+                </button>
+              </div>
             </div>
           </form>
         )}

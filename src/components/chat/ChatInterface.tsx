@@ -104,6 +104,15 @@ export function ChatInterface() {
             suggestedTools: discovery.matchedTools,
             timestamp: Date.now(),
           };
+        } else if (discovery.type === 'conversation') {
+          iodyeMessage = {
+            id: `iodye-${Date.now()}`,
+            sender: 'iodye',
+            text: discovery.replyText,
+            suggestedTools: discovery.matchedTools,
+            isFallback: false,
+            timestamp: Date.now(),
+          };
         } else {
           iodyeMessage = {
             id: `iodye-${Date.now()}`,
@@ -283,7 +292,7 @@ export function ChatInterface() {
                       <div className="flex-1 space-y-3">
                         <div className="text-slate-800 dark:text-slate-200 text-sm leading-relaxed">
                           <p className="whitespace-pre-wrap">
-                            {msg.text.split(/(\*\*.*?\*\*)/g).map((part, idx) => {
+                            {msg.text.split(/(\*\*.*?\*\*|\*[^*]+?\*)/g).map((part, idx) => {
                               if (part.startsWith('**') && part.endsWith('**')) {
                                 return (
                                   <strong
@@ -292,6 +301,13 @@ export function ChatInterface() {
                                   >
                                     {part.slice(2, -2)}
                                   </strong>
+                                );
+                              }
+                              if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+                                return (
+                                  <em key={idx} className="italic text-slate-700 dark:text-slate-300">
+                                    {part.slice(1, -1)}
+                                  </em>
                                 );
                               }
                               return part;
@@ -338,7 +354,7 @@ export function ChatInterface() {
                   <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.2s]" />
                   <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.4s]" />
                 </div>
-                <span>Finding the right tool...</span>
+                <span>Thinking...</span>
               </div>
             )}
 

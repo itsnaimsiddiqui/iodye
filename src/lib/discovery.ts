@@ -208,12 +208,210 @@ export function scoreTool(query: string, tool: Tool): MatchResult {
   };
 }
 
+export type ConversationIntent =
+  | 'greeting'
+  | 'smalltalk'
+  | 'identity_help'
+  | 'gratitude'
+  | 'farewell'
+  | 'chitchat';
+
 export interface DiscoveryResponse {
-  type: 'match' | 'no_match';
+  type: 'match' | 'conversation' | 'no_match';
+  intent?: ConversationIntent;
   replyText: string;
   matchedTools: Tool[];
   topMatch?: Tool;
   confidence: number;
+}
+
+const GREETING_PATTERNS = [
+  /^(hi+|hello+|helo+|hey+|hola|yo+|sup|howdy|hai|hye|hlw|greetings|salutations)\b/i,
+  /^(good\s+(morning|afternoon|evening|day)|gm|ge)\b/i,
+  /^(assalamu\s*alaikum|as-salamu\s*alaykum|salam|salaam|namaste|nomoshkar|adab)\b/i,
+];
+
+const SMALLTALK_PATTERNS = [
+  /\b(how\s+are\s+you|how\s+r\s+u|how\s+do\s+you\s+do|how'?s\s+it\s+going|hows\s+it\s+going|what'?s\s+up|whats\s+up|wassup)\b/i,
+  /\b(kemon\s+ach[oe]n?|ki\s+obostha|ki\s+khobor|ki\s+korch[oe]n?)\b/i,
+];
+
+const IDENTITY_HELP_PATTERNS = [
+  /\b(who\s+are\s+you|what\s+are\s+you|what'?s\s+your\s+name|what\s+is\s+your\s+name|who\s+made\s+you|who\s+created\s+you|what\s+is\s+iodye|about\s+iodye)\b/i,
+  /\b(what\s+can\s+you\s+do|what\s+do\s+you\s+do|how\s+does\s+this\s+work|how\s+to\s+use|are\s+you\s+(an?\s+)?(ai|bot|human|real|assistant))\b/i,
+  /^(help|help\s+me|menu|options|tools|all\s+tools|list\s+tools|show\s+tools|available\s+tools|features|capabilities)\??$/i,
+  /\b(what|which)\s+tools\s+(do\s+you\s+have|are\s+available|can\s+i\s+use)\b/i,
+];
+
+const GRATITUDE_PATTERNS = [
+  /^(thanks?|thank\s*you|thx|ty|tysm|thank\s*u|dhonnobad|much\s+appreciated|appreciate\s+it)\b/i,
+  /^(awesome|great|cool|nice|perfect|amazing|good\s+job|well\s+done|love\s+it|super|helpful)!*$/i,
+];
+
+const FAREWELL_PATTERNS = [
+  /^(bye+|goodbye|good\s+bye|see\s+you|see\s+ya|cya|tata|take\s+care|good\s+night|gn)\b/i,
+];
+
+const CHITCHAT_PATTERNS = [
+  /^(ok|okay|kk|alright|sure|yes|yeah|yep|no|nope|hmm+|hm+|aha|oh|wow|haha+|lol|test|testing|123)\b[!.?]*$/i,
+  /\b(tell\s+me\s+a\s+joke|joke|tell\s+me\s+a\s+story|sing\s+a\s+song|weather|i\s+am\s+bored|i'?m\s+bored|can\s+we\s+(talk|chat)|just\s+chatting|meaning\s+of\s+life|love\s+you|how\s+old\s+are\s+you|where\s+are\s+you\s+from)\b/i,
+];
+
+const TOOL_REQUEST_HINT_WORDS = new Set([
+  'convert',
+  'converter',
+  'pdf',
+  'mp3',
+  'mp4',
+  'video',
+  'audio',
+  'json',
+  'csv',
+  'xml',
+  'html',
+  'css',
+  'sql',
+  'yaml',
+  'markdown',
+  'regex',
+  'password',
+  'hash',
+  'base64',
+  'uuid',
+  'encrypt',
+  'decrypt',
+  'compress',
+  'merge',
+  'split',
+  'extract',
+  'translate',
+  'translator',
+  'calculator',
+  'calculate',
+  'timer',
+  'stopwatch',
+  'currency',
+  'unit',
+  'color',
+  'picker',
+  'gradient',
+  'favicon',
+  'watermark',
+  'background',
+  'remove',
+  'ocr',
+  'screen',
+  'record',
+  'minify',
+  'beautify',
+  'formatter',
+  'format',
+  'decode',
+  'encode',
+  'validate',
+  'compare',
+  'diff',
+  'generator',
+  'maker',
+  'builder',
+  'viewer',
+  'reader',
+  'notepad',
+  'todo',
+  'invoice',
+  'resume',
+  'signature',
+  'tool',
+  'app',
+  'download',
+  'resize',
+  'crop',
+  'edit',
+]);
+
+/**
+ * Classifies conversational intents when no specific tool matched
+ */
+function detectConversationalIntent(
+  trimmed: string
+): { intent: ConversationIntent; replyText: string; showTools: boolean } | null {
+  const tokens = tokenize(trimmed);
+  const hasToolHint = tokens.some((t) => TOOL_REQUEST_HINT_WORDS.has(t));
+
+  // Pure greetings ("hi", "hello", "hey there", "assalamu alaikum")
+  if (!hasToolHint && GREETING_PATTERNS.some((p) => p.test(trimmed))) {
+    return {
+      intent: 'greeting',
+      replyText:
+        "Hello! 👋 I'm the **iodye** assistant. I can help you get everyday tasks done right in your browser.\n\nWhat tool are you looking for today? You can ask me to **count words**, **create a QR code**, or **crop & compress an image** — or pick a tool below:",
+      showTools: true,
+    };
+  }
+
+  // Small talk ("how are you", "what's up", "kemon acho")
+  if (!hasToolHint && SMALLTALK_PATTERNS.some((p) => p.test(trimmed))) {
+    return {
+      intent: 'smalltalk',
+      replyText:
+        "I'm doing great and ready to help! ⚡ Tell me what kind of tool or task you'd like to do today — like editing an image, counting words, or making a QR code — and I'll open it right up for you:",
+      showTools: true,
+    };
+  }
+
+  // Identity, capabilities, or help ("who are you", "what can you do", "help", "show tools")
+  if (IDENTITY_HELP_PATTERNS.some((p) => p.test(trimmed))) {
+    return {
+      intent: 'identity_help',
+      replyText:
+        "I'm **iodye** — your chat-first assistant for fast, private browser tools. Everything runs directly on your device with zero server uploads.\n\nDescribe what you want to accomplish, or launch one of our available tools below:",
+      showTools: true,
+    };
+  }
+
+  // Gratitude ("thanks", "thank you", "awesome")
+  if (!hasToolHint && GRATITUDE_PATTERNS.some((p) => p.test(trimmed))) {
+    return {
+      intent: 'gratitude',
+      replyText:
+        "You're very welcome! 😊 Let me know anytime you need another tool — whether it's counting words, generating a QR code, or editing an image.",
+      showTools: false,
+    };
+  }
+
+  // Farewell ("bye", "goodbye", "see you")
+  if (!hasToolHint && FAREWELL_PATTERNS.some((p) => p.test(trimmed))) {
+    return {
+      intent: 'farewell',
+      replyText:
+        "Goodbye! 👋 Come back whenever you need a quick, private browser tool — I'll be right here.",
+      showTools: false,
+    };
+  }
+
+  // Short reactions or off-topic chitchat ("ok", "test", "tell me a joke", "how is the weather")
+  if (!hasToolHint && (CHITCHAT_PATTERNS.some((p) => p.test(trimmed)) || tokens.length === 0)) {
+    return {
+      intent: 'chitchat',
+      replyText:
+        'I\'m built specifically to help you find and use everyday tools on **iodye**! 🛠️\n\nTell me what you\'d like to do — for example, *"crop an image to 50KB"*, *"create a Wi-Fi QR code"*, or *"count words in my document"* — or choose a tool below:',
+      showTools: true,
+    };
+  }
+
+  // General non-tool questions (e.g. "who is...", "why is...", "what is the capital...")
+  if (
+    !hasToolHint &&
+    /^(who|why|when|where)\s+(is|are|was|were|did|do|does|can|will)\b/i.test(trimmed)
+  ) {
+    return {
+      intent: 'chitchat',
+      replyText:
+        "I focus on helping you use practical browser tools rather than general trivia! 🛠️\n\nLet me know what task you'd like to get done — like editing photos, counting text, or generating QR codes — or pick a tool below:",
+      showTools: true,
+    };
+  }
+
+  return null;
 }
 
 /**
@@ -221,16 +419,18 @@ export interface DiscoveryResponse {
  */
 export function discoverTools(query: string): DiscoveryResponse {
   const trimmed = query.trim();
+  const availableTools = getAvailableTools();
+
   if (!trimmed) {
     return {
-      type: 'no_match',
-      replyText: 'Please describe what you would like to accomplish.',
-      matchedTools: [],
+      type: 'conversation',
+      intent: 'greeting',
+      replyText: 'Hi! Describe what tool or task you need, and I will help you find it.',
+      matchedTools: availableTools,
       confidence: 0,
     };
   }
 
-  const availableTools = getAvailableTools();
   const scored = availableTools
     .map((tool) => scoreTool(trimmed, tool))
     .sort((a, b) => b.score - a.score);
@@ -244,13 +444,16 @@ export function discoverTools(query: string): DiscoveryResponse {
       .filter((m) => m.score >= MINIMUM_CONFIDENCE_SCORE)
       .map((m) => m.tool);
 
-    let replyText = `I can help with that. Try our **${topMatch.tool.name}**.`;
+    const startsWithGreeting = GREETING_PATTERNS.some((p) => p.test(trimmed));
+    const prefix = startsWithGreeting ? 'Hello! 👋 I can help with that. ' : 'I can help with that. ';
+
+    let replyText = `${prefix}Try our **${topMatch.tool.name}**.`;
     if (topMatch.tool.id === 'word-counter') {
-      replyText = `I can help with that. Try our **Word Counter** to analyze words, characters, sentences, and reading time in real time.`;
+      replyText = `${prefix}Try our **Word Counter** to analyze words, characters, sentences, and reading time in real time.`;
     } else if (topMatch.tool.id === 'qr-code-generator') {
-      replyText = `I can help with that. Try our **QR Code Generator** to create high-resolution scannable QR codes with instant download.`;
+      replyText = `${prefix}Try our **QR Code Generator** to create high-resolution scannable QR codes with instant download.`;
     } else if (topMatch.tool.id === 'image-editor') {
-      replyText = `I can help with that. Try our **Image Editor** to crop, rotate, enhance, and optimize file size to 50KB, 1MB, or custom dimensions directly on your device.`;
+      replyText = `${prefix}Try our **Image Editor** to crop, rotate, enhance, and optimize file size to 50KB, 1MB, or custom dimensions directly on your device.`;
     }
 
     return {
@@ -262,10 +465,22 @@ export function discoverTools(query: string): DiscoveryResponse {
     };
   }
 
-  // Fallback: No matching tool found
+  // Check if user is greeting, chatting, or asking for help before falling back
+  const conversational = detectConversationalIntent(trimmed);
+  if (conversational) {
+    return {
+      type: 'conversation',
+      intent: conversational.intent,
+      replyText: conversational.replyText,
+      matchedTools: conversational.showTools ? availableTools : [],
+      confidence: 0,
+    };
+  }
+
+  // Fallback: Genuine tool or task query with no matching tool yet
   return {
     type: 'no_match',
-    replyText: `We don't currently have a tool for "${trimmed}". We are constantly adding new tools based on what you need. You can request this tool below, or try one of our current tools:`,
+    replyText: `I don't currently have a tool for "${trimmed}" — right now I can help with **Word Counter**, **QR Code Generator**, and **Image Editor**.\n\nWe're constantly adding new privacy-first tools based on what you need. You can request this tool below, or try one of our current tools:`,
     matchedTools: availableTools,
     confidence: topMatch ? topMatch.score : 0,
   };

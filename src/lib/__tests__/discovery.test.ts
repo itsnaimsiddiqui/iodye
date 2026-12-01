@@ -101,16 +101,80 @@ describe('Discovery Engine', () => {
     expect(res2.topMatch?.id).toBe('qr-code-generator');
   });
 
-  it('returns honest fallback when tool is not available', () => {
+  it('responds warmly to greetings and asks what tool the user needs', () => {
+    const greetings = ['hi', 'hello', 'hey there', 'good morning', 'assalamu alaikum', 'hlw'];
+
+    for (const g of greetings) {
+      const res = discoverTools(g);
+      expect(res.type).toBe('conversation');
+      expect(res.intent).toBe('greeting');
+      expect(res.replyText.toLowerCase()).toContain('what tool');
+      expect(res.matchedTools).toHaveLength(3);
+    }
+  });
+
+  it('handles small talk and steers user toward tools', () => {
+    const smalltalk = ['how are you?', "what's up", 'kemon acho'];
+
+    for (const q of smalltalk) {
+      const res = discoverTools(q);
+      expect(res.type).toBe('conversation');
+      expect(res.intent).toBe('smalltalk');
+      expect(res.matchedTools).toHaveLength(3);
+    }
+  });
+
+  it('handles identity and help queries cleanly', () => {
+    const queries = ['who are you?', 'what can you do', 'help', 'show tools'];
+
+    for (const q of queries) {
+      const res = discoverTools(q);
+      expect(res.type).toBe('conversation');
+      expect(res.intent).toBe('identity_help');
+      expect(res.matchedTools).toHaveLength(3);
+    }
+  });
+
+  it('handles gratitude and farewells without spamming tool cards', () => {
+    const thanks = discoverTools('thank you!');
+    expect(thanks.type).toBe('conversation');
+    expect(thanks.intent).toBe('gratitude');
+    expect(thanks.matchedTools).toHaveLength(0);
+
+    const bye = discoverTools('goodbye');
+    expect(bye.type).toBe('conversation');
+    expect(bye.intent).toBe('farewell');
+    expect(bye.matchedTools).toHaveLength(0);
+  });
+
+  it('handles off-topic chitchat by redirecting to iodye tools', () => {
+    const chatter = ['tell me a joke', 'ok', 'who is the president'];
+
+    for (const c of chatter) {
+      const res = discoverTools(c);
+      expect(res.type).toBe('conversation');
+      expect(res.intent).toBe('chitchat');
+      expect(res.matchedTools).toHaveLength(3);
+    }
+  });
+
+  it('still matches a tool when the user combines a greeting with a tool request', () => {
+    const res = discoverTools('Hello! Can you help me count words in my essay?');
+    expect(res.type).toBe('match');
+    expect(res.topMatch?.id).toBe('word-counter');
+    expect(res.replyText).toContain('Hello!');
+  });
+
+  it('returns honest fallback when a real tool is not available', () => {
     const res = discoverTools('I want to convert video to mp3');
     expect(res.type).toBe('no_match');
-    expect(res.replyText).toContain("We don't currently have a tool");
+    expect(res.replyText).toContain("don't currently have a tool");
     // Suggests available tools
     expect(res.matchedTools).toHaveLength(3);
   });
 
   it('handles empty query gracefully', () => {
     const res = discoverTools('   ');
-    expect(res.type).toBe('no_match');
+    expect(res.type).toBe('conversation');
   });
 });
