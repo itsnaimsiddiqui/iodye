@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
 import { ShieldCheck, Coffee } from 'lucide-react';
 import { useDonate } from './support/DonateContext';
 
@@ -26,49 +25,6 @@ export function Footer() {
             <span>Buy me a coffee</span>
           </button>
           <span>•</span> */}
-          <Link
-            href="/tools/word-counter"
-            className="hover:text-slate-900 dark:hover:text-slate-200 transition"
-          >
-            Word Counter
-          </Link>
-          <Link
-            href="/tools/qr-code-generator"
-            className="hover:text-slate-900 dark:hover:text-slate-200 transition"
-          >
-            QR Code Generator
-          </Link>
-          <Link
-            href="/tools/image-editor"
-            className="hover:text-slate-900 dark:hover:text-slate-200 transition"
-          >
-            Image Editor
-          </Link>
-          <Link
-            href="/tools/file-converter"
-            className="hover:text-slate-900 dark:hover:text-slate-200 transition"
-          >
-            File Converter
-          </Link>
-          <Link
-            href="/tools/screen-recorder"
-            className="hover:text-slate-900 dark:hover:text-slate-200 transition"
-          >
-            Screen Recorder
-          </Link>
-          <Link
-            href="/tools/file-converter"
-            className="hover:text-slate-900 dark:hover:text-slate-200 transition"
-          >
-            File Converter
-          </Link>
-          <Link
-            href="/tools/screen-recorder"
-            className="hover:text-slate-900 dark:hover:text-slate-200 transition"
-          >
-            Screen Recorder
-          </Link>
-          <span>•</span>
           <span>© {new Date().getFullYear()} iodye. All rights reserved.</span>
         </div>
       </div>
