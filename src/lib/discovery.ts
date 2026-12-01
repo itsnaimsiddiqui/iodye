@@ -222,6 +222,7 @@ export interface DiscoveryResponse {
   replyText: string;
   matchedTools: Tool[];
   topMatch?: Tool;
+  requestedSubject?: string;
   confidence: number;
 }
 
@@ -415,6 +416,55 @@ function detectConversationalIntent(
 }
 
 /**
+ * Extracts the core tool or task subject from a natural-language request
+ * e.g. "I need an mp3 conveter" -> "mp3 conveter"
+ */
+export function extractRequestedSubject(query: string): string {
+  let subject = query.trim().replace(/[?!.]+$/g, '').trim();
+
+  // Strip optional leading greeting ("hi,", "hello ", "hey ", "please ")
+  subject = subject
+    .replace(
+      /^(?:hi+|hello+|helo+|hey+|hola|please|pls|actually|well|um)[\s,!:.-]+/i,
+      ''
+    )
+    .trim();
+
+  // Strip common conversational request preambles (longest phrases first)
+  const preamblePatterns = [
+    /^(?:can|could|would|will)\s+you\s+(?:please\s+)?(?:help\s+me(?:\s+to)?|give\s+me|find(?:\s+me)?|show\s+me|make(?:\s+me)?|build(?:\s+me)?|provide(?:\s+me)?)\s+/i,
+    /^(?:please\s+)?(?:help\s+me(?:\s+to)?|give\s+me|find\s+me|show\s+me)\s+/i,
+    /^(?:do\s+you\s+have|does\s+iodye\s+have|is\s+there|are\s+there|got)\s+/i,
+    /^(?:i\s*(?:'m|am)?\s*(?:just\s+)?(?:looking\s+for|searching\s+for|trying\s+to\s+find|in\s+need\s+of))\s+/i,
+    /^(?:i\s+(?:would\s+like|wanna|want|need)\s+to)\s+/i,
+    /^(?:i\s+(?:would\s+like|wanna|want|need)|need|want)\s+/i,
+    /^(?:how\s+(?:can|do)\s+i|how\s+to)\s+/i,
+  ];
+
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const pattern of preamblePatterns) {
+      const next = subject.replace(pattern, '').trim();
+      if (next !== subject && next.length >= 2) {
+        subject = next;
+        changed = true;
+      }
+    }
+  }
+
+  // Strip leading indefinite articles ("a ", "an ", "any ", "some ") when not part of "a to b"
+  subject = subject.replace(/^(?:a|an|any|some)\s+(?!to\b)/i, '').trim();
+
+  // Strip trailing polite fillers
+  subject = subject
+    .replace(/\s+(?:please|pls|right\s+now|for\s+me|here|on\s+iodye)$/i, '')
+    .trim();
+
+  return subject.length >= 2 ? subject : query.trim();
+}
+
+/**
  * Discovers matching tools for a user input text
  */
 export function discoverTools(query: string): DiscoveryResponse {
@@ -478,10 +528,12 @@ export function discoverTools(query: string): DiscoveryResponse {
   }
 
   // Fallback: Genuine tool or task query with no matching tool yet
+  const subject = extractRequestedSubject(trimmed);
   return {
     type: 'no_match',
-    replyText: `I don't currently have a tool for "${trimmed}" — right now I can help with **Word Counter**, **QR Code Generator**, and **Image Editor**.\n\nWe're constantly adding new privacy-first tools based on what you need. You can request this tool below, or try one of our current tools:`,
+    replyText: `I don't currently have a tool for "${subject}" — right now I can help with **Word Counter**, **QR Code Generator**, and **Image Editor**.\n\nWe're constantly adding new privacy-first tools based on what you need. You can request this tool below, or try one of our current tools:`,
     matchedTools: availableTools,
+    requestedSubject: subject,
     confidence: topMatch ? topMatch.score : 0,
   };
 }

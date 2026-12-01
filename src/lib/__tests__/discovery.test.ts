@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { discoverTools, scoreTool } from '../discovery';
+import { discoverTools, scoreTool, extractRequestedSubject } from '../discovery';
 import { getAllTools, getAvailableTools, getToolById, getToolByRoute } from '../registry';
 
 describe('Tool Registry', () => {
@@ -165,12 +165,26 @@ describe('Discovery Engine', () => {
     expect(res.replyText).toContain('Hello!');
   });
 
-  it('returns honest fallback when a real tool is not available', () => {
-    const res = discoverTools('I want to convert video to mp3');
-    expect(res.type).toBe('no_match');
-    expect(res.replyText).toContain("don't currently have a tool");
-    // Suggests available tools
-    expect(res.matchedTools).toHaveLength(3);
+  it('returns honest fallback with extracted clean subject when a real tool is not available', () => {
+    const res1 = discoverTools('I need an mp3 conveter');
+    expect(res1.type).toBe('no_match');
+    expect(res1.requestedSubject).toBe('mp3 conveter');
+    expect(res1.replyText).toContain('I don\'t currently have a tool for "mp3 conveter"');
+    expect(res1.matchedTools).toHaveLength(3);
+
+    const res2 = discoverTools('I want to convert video to mp3');
+    expect(res2.type).toBe('no_match');
+    expect(res2.requestedSubject).toBe('convert video to mp3');
+    expect(res2.replyText).toContain('I don\'t currently have a tool for "convert video to mp3"');
+  });
+
+  it('extracts clean tool subjects from natural language sentences', () => {
+    expect(extractRequestedSubject('I need an mp3 conveter')).toBe('mp3 conveter');
+    expect(extractRequestedSubject('Do you have a JSON formatter?')).toBe('JSON formatter');
+    expect(extractRequestedSubject('Hi, I am looking for a PDF merger please.')).toBe('PDF merger');
+    expect(extractRequestedSubject('Can you help me create a password generator?')).toBe(
+      'create a password generator'
+    );
   });
 
   it('handles empty query gracefully', () => {

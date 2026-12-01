@@ -120,7 +120,7 @@ export function ChatInterface() {
             text: discovery.replyText,
             suggestedTools: discovery.matchedTools,
             isFallback: true,
-            unmatchedQuery: textToSend,
+            unmatchedQuery: discovery.requestedSubject || textToSend,
             timestamp: Date.now(),
           };
         }
