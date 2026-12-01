@@ -92,7 +92,10 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className="min-h-screen flex flex-col font-sans bg-[#fafafa] dark:bg-[#080b11] text-slate-900 dark:text-slate-100 transition-colors">
+      <body
+        suppressHydrationWarning
+        className="min-h-screen flex flex-col font-sans bg-[#fafafa] dark:bg-[#080b11] text-slate-900 dark:text-slate-100 transition-colors"
+      >
         <ThemeProvider>
           <DonateProvider>
             <Header />
