@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "preview": "wrangler dev",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "indexnow": "node scripts/submit-indexnow.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",
