@@ -3,11 +3,13 @@ import { zipSync, strToU8 } from 'fflate';
 import {
   buildDocxFromBlocks,
   parseDocxBytes,
+  parseThemeColors,
   parsePptxBytes,
   parseXlsxBytes,
   isOle2BinaryHeader,
   slidesToMarkdown,
   blocksToMarkdown,
+  blocksToHtml,
   DocumentBlock,
 } from '../office-converter';
 import { createMultiPagePdfFromJpegs } from '../file-converter';
@@ -45,6 +47,135 @@ describe('Office & Multi-Page PDF Conversion Engine', () => {
       const fakeLegacyDoc = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0x00, 0x00]);
       expect(isOle2BinaryHeader(fakeLegacyDoc)).toBe(true);
       expect(() => parseDocxBytes(fakeLegacyDoc)).toThrow(/Legacy Word/i);
+    });
+  });
+
+  describe('DOCX Theme, Style & Color Fidelity', () => {
+    it('parses custom theme1.xml color scheme slots cleanly', () => {
+      const themeXml = `<?xml version="1.0" encoding="UTF-8"?>
+        <a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+          <a:themeElements>
+            <a:clrScheme name="CustomBrand">
+              <a:dk1><a:sysClr val="windowText" lastClr="111827"/></a:dk1>
+              <a:lt1><a:srgbClr val="FFFFFF"/></a:lt1>
+              <a:accent1><a:srgbClr val="E11D48"/></a:accent1>
+              <a:accent2><a:srgbClr val="0D9488"/></a:accent2>
+            </a:clrScheme>
+          </a:themeElements>
+        </a:theme>`;
+
+      const palette = parseThemeColors(themeXml);
+      expect(palette.dk1).toBe('#111827');
+      expect(palette.accent1).toBe('#E11D48');
+      expect(palette.accent2).toBe('#0D9488');
+    });
+
+    it('preserves theme/style inheritance, inline colors, highlights, alignments, and table shading', () => {
+      const themeXml = `<?xml version="1.0" encoding="UTF-8"?>
+        <a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+          <a:themeElements>
+            <a:clrScheme name="Brand">
+              <a:dk1><a:srgbClr val="0F172A"/></a:dk1>
+              <a:accent1><a:srgbClr val="7C3AED"/></a:accent1>
+            </a:clrScheme>
+          </a:themeElements>
+        </a:theme>`;
+
+      const stylesXml = `<?xml version="1.0" encoding="UTF-8"?>
+        <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+          <w:docDefaults>
+            <w:rPrDefault><w:rPr><w:rFonts w:ascii="Georgia"/><w:sz w:val="22"/></w:rPr></w:rPrDefault>
+            <w:pPrDefault><w:pPr><w:jc w:val="left"/></w:pPr></w:pPrDefault>
+          </w:docDefaults>
+          <w:style w:type="paragraph" w:styleId="Heading1">
+            <w:name w:val="heading 1"/>
+            <w:pPr><w:jc w:val="center"/></w:pPr>
+            <w:rPr><w:b/><w:color w:themeColor="accent1"/><w:sz w:val="40"/></w:rPr>
+          </w:style>
+        </w:styles>`;
+
+      const documentXml = `<?xml version="1.0" encoding="UTF-8"?>
+        <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+          <w:body>
+            <w:p>
+              <w:pPr><w:pStyle w:val="Heading1"/></w:pPr>
+              <w:r><w:t>Branded Report Title</w:t></w:r>
+            </w:p>
+            <w:p>
+              <w:pPr><w:jc w:val="right"/><w:shd w:fill="FEF3C7"/></w:pPr>
+              <w:r>
+                <w:rPr><w:b/><w:i/><w:u w:val="single"/><w:strike/><w:color w:val="DC2626"/><w:highlight w:val="yellow"/></w:rPr>
+                <w:t>Urgent Highlighted Notice</w:t>
+              </w:r>
+            </w:p>
+            <w:tbl>
+              <w:tblGrid>
+                <w:gridCol w:w="2000"/>
+                <w:gridCol w:w="6000"/>
+              </w:tblGrid>
+              <w:tr>
+                <w:tc>
+                  <w:tcPr><w:shd w:fill="1D4ED8"/></w:tcPr>
+                  <w:p><w:r><w:rPr><w:color w:val="FFFFFF"/><w:b/></w:rPr><w:t>Key</w:t></w:r></w:p>
+                </w:tc>
+                <w:tc>
+                  <w:tcPr><w:shd w:fill="F1F5F9"/></w:tcPr>
+                  <w:p><w:r><w:t>Description Value</w:t></w:r></w:p>
+                </w:tc>
+              </w:tr>
+            </w:tbl>
+          </w:body>
+        </w:document>`;
+
+      const docxBytes = zipSync({
+        'word/theme/theme1.xml': strToU8(themeXml),
+        'word/styles.xml': strToU8(stylesXml),
+        'word/document.xml': strToU8(documentXml),
+      });
+
+      const blocks = parseDocxBytes(docxBytes);
+      expect(blocks).toHaveLength(3);
+
+      const heading = blocks[0];
+      expect(heading.type).toBe('heading');
+      if (heading.type === 'heading') {
+        expect(heading.align).toBe('center');
+        expect(heading.runs?.[0]?.color).toBe('#7C3AED');
+        expect(heading.runs?.[0]?.bold).toBe(true);
+        expect(heading.runs?.[0]?.fontSizePt).toBe(20);
+      }
+
+      const para = blocks[1];
+      expect(para.type).toBe('paragraph');
+      if (para.type === 'paragraph') {
+        expect(para.align).toBe('right');
+        expect(para.bgColor).toBe('#FEF3C7');
+        expect(para.runs?.[0]).toMatchObject({
+          text: 'Urgent Highlighted Notice',
+          bold: true,
+          italic: true,
+          underline: true,
+          strike: true,
+          color: '#DC2626',
+          highlight: '#FEF08A',
+        });
+      }
+
+      const table = blocks[2];
+      expect(table.type).toBe('table');
+      if (table.type === 'table') {
+        expect(table.colRatios?.[0]).toBeCloseTo(0.25, 2);
+        expect(table.colRatios?.[1]).toBeCloseTo(0.75, 2);
+        expect(table.styledRows?.[0]?.[0]?.bgColor).toBe('#1D4ED8');
+        expect(table.styledRows?.[0]?.[0]?.paragraphs[0]?.runs[0]?.color).toBe('#FFFFFF');
+        expect(table.styledRows?.[0]?.[1]?.bgColor).toBe('#F1F5F9');
+      }
+
+      const html = blocksToHtml(blocks, 'Styled Doc');
+      expect(html).toContain('color:#7C3AED');
+      expect(html).toContain('text-align:center');
+      expect(html).toContain('background-color:#FEF08A');
+      expect(html).toContain('background-color:#1D4ED8');
     });
   });
 

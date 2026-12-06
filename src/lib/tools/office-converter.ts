@@ -13,13 +13,87 @@ import {
   htmlToMarkdown,
 } from './file-converter';
 
+export type TextAlignment = 'left' | 'center' | 'right' | 'justify';
+
+export interface StyledRun {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  color?: string;
+  highlight?: string;
+  fontSizePt?: number;
+  fontFamily?: string;
+}
+
+export interface StyledTableCell {
+  text: string;
+  paragraphs: Array<{
+    runs: StyledRun[];
+    align?: TextAlignment;
+  }>;
+  bgColor?: string;
+  borderColor?: string;
+}
+
+export interface DocumentPageStyle {
+  pageWidthPt?: number;
+  pageHeightPt?: number;
+  marginTopPt?: number;
+  marginRightPt?: number;
+  marginBottomPt?: number;
+  marginLeftPt?: number;
+  pageBgColor?: string;
+}
+
 export type DocumentBlock =
-  | { type: 'heading'; level: 1 | 2 | 3; text: string }
-  | { type: 'paragraph'; text: string }
-  | { type: 'list-item'; text: string }
-  | { type: 'table'; rows: string[][] }
+  | {
+      type: 'heading';
+      level: 1 | 2 | 3;
+      text: string;
+      runs?: StyledRun[];
+      align?: TextAlignment;
+      bgColor?: string;
+      borderBottomColor?: string;
+      borderLeftColor?: string;
+      spaceBeforePt?: number;
+      spaceAfterPt?: number;
+      indentLeftPt?: number;
+    }
+  | {
+      type: 'paragraph';
+      text: string;
+      runs?: StyledRun[];
+      align?: TextAlignment;
+      bgColor?: string;
+      borderBottomColor?: string;
+      borderLeftColor?: string;
+      spaceBeforePt?: number;
+      spaceAfterPt?: number;
+      indentLeftPt?: number;
+    }
+  | {
+      type: 'list-item';
+      text: string;
+      runs?: StyledRun[];
+      align?: TextAlignment;
+      bgColor?: string;
+      borderBottomColor?: string;
+      borderLeftColor?: string;
+      spaceBeforePt?: number;
+      spaceAfterPt?: number;
+      indentLeftPt?: number;
+    }
+  | {
+      type: 'table';
+      rows: string[][];
+      styledRows?: StyledTableCell[][];
+      colRatios?: number[];
+      borderColor?: string;
+    }
   | { type: 'page-break' }
-  | { type: 'image'; mimeType: string; bytes: Uint8Array; name: string };
+  | { type: 'image'; mimeType: string; bytes: Uint8Array; name: string; align?: TextAlignment };
 
 export interface ParsedPresentationSlide {
   slideNumber: number;
@@ -147,51 +221,516 @@ function normalizeZipPath(baseDir: string, relativeTarget: string): string {
 }
 
 /* -------------------------------------------------------------------------- */
+/*                     DOCX Theme, Style & Color Resolver                     */
+/* -------------------------------------------------------------------------- */
+
+const DEFAULT_THEME_COLORS: Record<string, string> = {
+  dk1: '#000000',
+  tx1: '#000000',
+  lt1: '#FFFFFF',
+  bg1: '#FFFFFF',
+  dk2: '#44546A',
+  tx2: '#44546A',
+  lt2: '#E7E6E6',
+  bg2: '#E7E6E6',
+  accent1: '#4472C4',
+  accent2: '#ED7D31',
+  accent3: '#A5A5A5',
+  accent4: '#FFC000',
+  accent5: '#5B9BD5',
+  accent6: '#70AD47',
+  hlink: '#0563C1',
+  folHlink: '#954F72',
+};
+
+const WORD_HIGHLIGHT_MAP: Record<string, string> = {
+  yellow: '#FEF08A',
+  green: '#86EFAC',
+  cyan: '#67E8F9',
+  magenta: '#F0ABFC',
+  blue: '#93C5FD',
+  red: '#FCA5A5',
+  darkblue: '#1E3A8A',
+  darkcyan: '#155E75',
+  darkgreen: '#166534',
+  darkmagenta: '#86198F',
+  darkred: '#991B1B',
+  darkyellow: '#CA8A04',
+  darkgray: '#64748B',
+  lightgray: '#E2E8F0',
+  black: '#000000',
+  white: '#FFFFFF',
+};
+
+function normalizeHexColor(val: string | undefined): string | undefined {
+  if (!val) return undefined;
+  const cleaned = val.trim().replace(/^#/, '');
+  if (/^(auto|none|transparent)$/i.test(cleaned)) return undefined;
+  if (/^[0-9a-fA-F]{6}$/.test(cleaned)) return `#${cleaned.toUpperCase()}`;
+  if (/^[0-9a-fA-F]{3}$/.test(cleaned)) {
+    const expanded = cleaned
+      .split('')
+      .map((c) => c + c)
+      .join('');
+    return `#${expanded.toUpperCase()}`;
+  }
+  return undefined;
+}
+
+function applyWordTintShade(hex: string, tintHex?: string, shadeHex?: string): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return hex;
+  let r = parseInt(clean.slice(0, 2), 16);
+  let g = parseInt(clean.slice(2, 4), 16);
+  let b = parseInt(clean.slice(4, 6), 16);
+
+  if (tintHex && /^[0-9a-fA-F]{2}$/.test(tintHex)) {
+    const tint = parseInt(tintHex, 16) / 255;
+    r = Math.round(r + (255 - r) * (1 - tint));
+    g = Math.round(g + (255 - g) * (1 - tint));
+    b = Math.round(b + (255 - b) * (1 - tint));
+  }
+  if (shadeHex && /^[0-9a-fA-F]{2}$/.test(shadeHex)) {
+    const shade = parseInt(shadeHex, 16) / 255;
+    r = Math.round(r * shade);
+    g = Math.round(g * shade);
+    b = Math.round(b * shade);
+  }
+
+  const toHex = (n: number) => Math.max(0, Math.min(255, n)).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`.toUpperCase();
+}
+
+export function parseThemeColors(themeXml?: string): Record<string, string> {
+  const colors: Record<string, string> = { ...DEFAULT_THEME_COLORS };
+  if (!themeXml) return colors;
+
+  const clrSchemeMatch = themeXml.match(/<a:clrScheme\b[^>]*>([\s\S]*?)<\/a:clrScheme>/);
+  if (!clrSchemeMatch) return colors;
+
+  const keys = ['dk1', 'lt1', 'dk2', 'lt2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6', 'hlink', 'folHlink'];
+  for (const key of keys) {
+    const tagMatch = clrSchemeMatch[1].match(new RegExp(`<a:${key}\\b[^>]*>([\\s\\S]*?)<\\/a:${key}>`));
+    if (!tagMatch) continue;
+    const srgb = tagMatch[1].match(/<a:srgbClr\b[^>]*val=["']([0-9a-fA-F]{6})["']/);
+    const sys = tagMatch[1].match(/<a:sysClr\b[^>]*lastClr=["']([0-9a-fA-F]{6})["']/);
+    const hex = normalizeHexColor(srgb?.[1] || sys?.[1]);
+    if (hex) colors[key] = hex;
+  }
+
+  colors.tx1 = colors.dk1;
+  colors.bg1 = colors.lt1;
+  colors.tx2 = colors.dk2;
+  colors.bg2 = colors.lt2;
+  return colors;
+}
+
+function resolveColorAttributes(
+  tagXml: string,
+  valAttrName: string,
+  themeAttrName: string,
+  themeTintAttr: string,
+  themeShadeAttr: string,
+  themeColors: Record<string, string>
+): string | undefined {
+  const themeMatch = tagXml.match(new RegExp(`w:${themeAttrName}=["']([^"']+)["']`));
+  const tintMatch = tagXml.match(new RegExp(`w:${themeTintAttr}=["']([0-9a-fA-F]{2})["']`));
+  const shadeMatch = tagXml.match(new RegExp(`w:${themeShadeAttr}=["']([0-9a-fA-F]{2})["']`));
+
+  if (themeMatch) {
+    const baseHex = themeColors[themeMatch[1]];
+    if (baseHex) {
+      return applyWordTintShade(baseHex, tintMatch?.[1], shadeMatch?.[1]);
+    }
+  }
+
+  const valMatch = tagXml.match(new RegExp(`w:${valAttrName}=["']([^"']+)["']`));
+  const hex = normalizeHexColor(valMatch?.[1]);
+  if (hex) {
+    return applyWordTintShade(hex, tintMatch?.[1], shadeMatch?.[1]);
+  }
+  return undefined;
+}
+
+interface ParsedRunStyle {
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  color?: string;
+  highlight?: string;
+  fontSizePt?: number;
+  fontFamily?: string;
+  rStyle?: string;
+}
+
+interface ParsedParaStyle {
+  align?: TextAlignment;
+  bgColor?: string;
+  borderBottomColor?: string;
+  borderLeftColor?: string;
+  spaceBeforePt?: number;
+  spaceAfterPt?: number;
+  indentLeftPt?: number;
+  pStyle?: string;
+}
+
+interface WordStyleEntry {
+  styleId: string;
+  type: string;
+  basedOn?: string;
+  rPr: ParsedRunStyle;
+  pPr: ParsedParaStyle;
+  firstRowRPr?: ParsedRunStyle;
+  firstRowBgColor?: string;
+}
+
+function parseBoolTag(xml: string, tagName: string): boolean | undefined {
+  const regex = new RegExp(`<w:${tagName}\\b([^>]*)\\/?>`);
+  const m = xml.match(regex);
+  if (!m) return undefined;
+  const valMatch = m[1].match(/w:val=["']([^"']+)["']/);
+  if (!valMatch) return true;
+  const v = valMatch[1].toLowerCase();
+  return v !== '0' && v !== 'false' && v !== 'off';
+}
+
+function parseRunProperties(rPrXml: string | undefined, themeColors: Record<string, string>): ParsedRunStyle {
+  if (!rPrXml) return {};
+  const style: ParsedRunStyle = {};
+
+  const bold = parseBoolTag(rPrXml, 'b');
+  if (bold !== undefined) style.bold = bold;
+
+  const italic = parseBoolTag(rPrXml, 'i');
+  if (italic !== undefined) style.italic = italic;
+
+  const strike = parseBoolTag(rPrXml, 'strike');
+  if (strike !== undefined) style.strike = strike;
+
+  const uMatch = rPrXml.match(/<w:u\b([^>]*)\/?>/);
+  if (uMatch) {
+    const uVal = uMatch[1].match(/w:val=["']([^"']+)["']/)?.[1]?.toLowerCase();
+    style.underline = uVal ? uVal !== 'none' : true;
+  }
+
+  const rStyleMatch = rPrXml.match(/<w:rStyle\b[^>]*w:val=["']([^"']+)["']/);
+  if (rStyleMatch) style.rStyle = rStyleMatch[1];
+
+  const colorTag = rPrXml.match(/<w:color\b([^>]*)\/?>/);
+  if (colorTag) {
+    const resolved = resolveColorAttributes(
+      colorTag[1],
+      'val',
+      'themeColor',
+      'themeTint',
+      'themeShade',
+      themeColors
+    );
+    if (resolved) style.color = resolved;
+  }
+
+  const hlMatch = rPrXml.match(/<w:highlight\b[^>]*w:val=["']([^"']+)["']/);
+  if (hlMatch) {
+    const mapped = WORD_HIGHLIGHT_MAP[hlMatch[1].toLowerCase()];
+    if (mapped) style.highlight = mapped;
+  }
+
+  const shdTag = rPrXml.match(/<w:shd\b([^>]*)\/?>/);
+  if (shdTag && !style.highlight) {
+    const resolvedShd = resolveColorAttributes(
+      shdTag[1],
+      'fill',
+      'themeFill',
+      'themeFillTint',
+      'themeFillShade',
+      themeColors
+    );
+    if (resolvedShd) style.highlight = resolvedShd;
+  }
+
+  const szMatch = rPrXml.match(/<w:sz\b[^>]*w:val=["'](\d+)["']/);
+  if (szMatch) {
+    const halfPts = parseInt(szMatch[1], 10);
+    if (halfPts > 0) style.fontSizePt = halfPts / 2;
+  }
+
+  const fontMatch = rPrXml.match(/<w:rFonts\b[^>]*w:ascii=["']([^"']+)["']/);
+  if (fontMatch) style.fontFamily = fontMatch[1];
+
+  return style;
+}
+
+function parseParaProperties(pPrXml: string | undefined, themeColors: Record<string, string>): ParsedParaStyle {
+  if (!pPrXml) return {};
+  const style: ParsedParaStyle = {};
+
+  const pStyleMatch = pPrXml.match(/<w:pStyle\b[^>]*w:val=["']([^"']+)["']/);
+  if (pStyleMatch) style.pStyle = pStyleMatch[1];
+
+  const jcMatch = pPrXml.match(/<w:jc\b[^>]*w:val=["']([^"']+)["']/i);
+  if (jcMatch) {
+    const v = jcMatch[1].toLowerCase();
+    if (v === 'center' || v === 'right' || v === 'left') style.align = v;
+    else if (v === 'both' || v === 'distribute') style.align = 'justify';
+  }
+
+  const shdTag = pPrXml.match(/<w:shd\b([^>]*)\/?>/);
+  if (shdTag) {
+    const resolved = resolveColorAttributes(
+      shdTag[1],
+      'fill',
+      'themeFill',
+      'themeFillTint',
+      'themeFillShade',
+      themeColors
+    );
+    if (resolved) style.bgColor = resolved;
+  }
+
+  const pBdrMatch = pPrXml.match(/<w:pBdr\b[^>]*>([\s\S]*?)<\/w:pBdr>/);
+  if (pBdrMatch) {
+    const bottomTag = pBdrMatch[1].match(/<w:bottom\b([^>]*)\/?>/);
+    if (bottomTag && !/w:val=["']none["']/i.test(bottomTag[1])) {
+      style.borderBottomColor =
+        resolveColorAttributes(bottomTag[1], 'color', 'themeColor', 'themeTint', 'themeShade', themeColors) ||
+        '#CBD5E1';
+    }
+    const leftTag = pBdrMatch[1].match(/<w:left\b([^>]*)\/?>/);
+    if (leftTag && !/w:val=["']none["']/i.test(leftTag[1])) {
+      style.borderLeftColor =
+        resolveColorAttributes(leftTag[1], 'color', 'themeColor', 'themeTint', 'themeShade', themeColors) ||
+        '#CBD5E1';
+    }
+  }
+
+  const spTag = pPrXml.match(/<w:spacing\b([^>]*)\/?>/);
+  if (spTag) {
+    const beforeMatch = spTag[1].match(/w:before=["'](\d+)["']/);
+    const afterMatch = spTag[1].match(/w:after=["'](\d+)["']/);
+    if (beforeMatch) style.spaceBeforePt = parseInt(beforeMatch[1], 10) / 20;
+    if (afterMatch) style.spaceAfterPt = parseInt(afterMatch[1], 10) / 20;
+  }
+
+  const indTag = pPrXml.match(/<w:ind\b([^>]*)\/?>/);
+  if (indTag) {
+    const leftMatch = indTag[1].match(/w:left=["'](\d+)["']/);
+    if (leftMatch) style.indentLeftPt = parseInt(leftMatch[1], 10) / 20;
+  }
+
+  return style;
+}
+
+function parseWordStylesheet(stylesXml: string | undefined, themeColors: Record<string, string>): {
+  defaultRPr: ParsedRunStyle;
+  defaultPPr: ParsedParaStyle;
+  stylesById: Record<string, WordStyleEntry>;
+} {
+  if (!stylesXml) {
+    return {
+      defaultRPr: { fontSizePt: 11, color: '#0F172A' },
+      defaultPPr: { spaceAfterPt: 8 },
+      stylesById: {},
+    };
+  }
+
+  const defaultRPrXml = stylesXml.match(/<w:rPrDefault\b[^>]*>[\s\S]*?<w:rPr\b[^>]*>([\s\S]*?)<\/w:rPr>[\s\S]*?<\/w:rPrDefault>/)?.[1];
+  const defaultPPrXml = stylesXml.match(/<w:pPrDefault\b[^>]*>[\s\S]*?<w:pPr\b[^>]*>([\s\S]*?)<\/w:pPr>[\s\S]*?<\/w:pPrDefault>/)?.[1];
+
+  const defaultRPr: ParsedRunStyle = {
+    fontSizePt: 11,
+    color: '#0F172A',
+    ...parseRunProperties(defaultRPrXml, themeColors),
+  };
+  const defaultPPr: ParsedParaStyle = {
+    spaceAfterPt: 8,
+    ...parseParaProperties(defaultPPrXml, themeColors),
+  };
+
+  const stylesById: Record<string, WordStyleEntry> = {};
+  const styleRegex = /<w:style\b([^>]*)>([\s\S]*?)<\/w:style>/g;
+  let sm: RegExpExecArray | null;
+  while ((sm = styleRegex.exec(stylesXml)) !== null) {
+    const attrs = sm[1];
+    const body = sm[2];
+    const idMatch = attrs.match(/\bw:styleId=["']([^"']+)["']/);
+    const typeMatch = attrs.match(/\bw:type=["']([^"']+)["']/);
+    if (!idMatch) continue;
+
+    const styleId = idMatch[1];
+    const basedOn = body.match(/<w:basedOn\b[^>]*w:val=["']([^"']+)["']/)?.[1];
+    const pPrXml = body.match(/<w:pPr\b[^>]*>([\s\S]*?)<\/w:pPr>/)?.[1];
+    const rPrXml = body.match(/<w:rPr\b[^>]*>([\s\S]*?)<\/w:rPr>/)?.[1];
+
+    let firstRowRPr: ParsedRunStyle | undefined;
+    let firstRowBgColor: string | undefined;
+    const firstRowMatch = body.match(/<w:tblStylePr\b[^>]*w:type=["']firstRow["'][^>]*>([\s\S]*?)<\/w:tblStylePr>/);
+    if (firstRowMatch) {
+      const frRPrXml = firstRowMatch[1].match(/<w:rPr\b[^>]*>([\s\S]*?)<\/w:rPr>/)?.[1];
+      firstRowRPr = parseRunProperties(frRPrXml, themeColors);
+      const frShdTag = firstRowMatch[1].match(/<w:tcPr\b[\s\S]*?<w:shd\b([^>]*)\/?>/);
+      if (frShdTag) {
+        firstRowBgColor = resolveColorAttributes(
+          frShdTag[1],
+          'fill',
+          'themeFill',
+          'themeFillTint',
+          'themeFillShade',
+          themeColors
+        );
+      }
+    }
+
+    stylesById[styleId] = {
+      styleId,
+      type: typeMatch?.[1] || 'paragraph',
+      basedOn,
+      pPr: parseParaProperties(pPrXml, themeColors),
+      rPr: parseRunProperties(rPrXml, themeColors),
+      firstRowRPr,
+      firstRowBgColor,
+    };
+  }
+
+  return { defaultRPr, defaultPPr, stylesById };
+}
+
+function resolveInheritedStyle(
+  styleId: string | undefined,
+  stylesById: Record<string, WordStyleEntry>,
+  visited = new Set<string>()
+): { pPr: ParsedParaStyle; rPr: ParsedRunStyle } {
+  if (!styleId || !stylesById[styleId] || visited.has(styleId)) {
+    return { pPr: {}, rPr: {} };
+  }
+  visited.add(styleId);
+  const entry = stylesById[styleId];
+  const parent = resolveInheritedStyle(entry.basedOn, stylesById, visited);
+  return {
+    pPr: { ...parent.pPr, ...entry.pPr },
+    rPr: { ...parent.rPr, ...entry.rPr },
+  };
+}
+
+function mergeDefinedRunStyles(...styles: Array<ParsedRunStyle | undefined>): StyledRun {
+  const merged: StyledRun = { text: '' };
+  for (const s of styles) {
+    if (!s) continue;
+    if (s.bold !== undefined) merged.bold = s.bold;
+    if (s.italic !== undefined) merged.italic = s.italic;
+    if (s.underline !== undefined) merged.underline = s.underline;
+    if (s.strike !== undefined) merged.strike = s.strike;
+    if (s.color !== undefined) merged.color = s.color;
+    if (s.highlight !== undefined) merged.highlight = s.highlight;
+    if (s.fontSizePt !== undefined) merged.fontSizePt = s.fontSizePt;
+    if (s.fontFamily !== undefined) merged.fontFamily = s.fontFamily;
+  }
+  return merged;
+}
+
+/* -------------------------------------------------------------------------- */
 /*                                DOCX Parser                                 */
 /* -------------------------------------------------------------------------- */
 
-function extractWordParagraph(pXml: string): {
+function extractWordParagraph(
+  pXml: string,
+  themeColors: Record<string, string>,
+  stylesheet: ReturnType<typeof parseWordStylesheet>,
+  extraBaseRPr?: ParsedRunStyle
+): {
   text: string;
+  runs: StyledRun[];
+  paraStyle: ParsedParaStyle;
   isHeading: 1 | 2 | 3 | null;
   isListItem: boolean;
   embedIds: string[];
   hasPageBreak: boolean;
 } {
+  const directPPrXml = pXml.match(/<w:pPr\b[^>]*>([\s\S]*?)<\/w:pPr>/)?.[1];
+  const directPPr = parseParaProperties(directPPrXml, themeColors);
+  const pStyleId = directPPr.pStyle;
+  const inherited = resolveInheritedStyle(pStyleId, stylesheet.stylesById);
+
+  const paraStyle: ParsedParaStyle = {
+    ...stylesheet.defaultPPr,
+    ...inherited.pPr,
+    ...directPPr,
+  };
+
   let isHeading: 1 | 2 | 3 | null = null;
-  const styleMatch = pXml.match(/<w:pStyle\b[^>]*w:val=["']([^"']+)["']/i);
-  if (styleMatch) {
-    const style = styleMatch[1].toLowerCase();
-    if (style === 'title' || style === 'heading1' || style === 'heading 1') isHeading = 1;
-    else if (style === 'heading2' || style === 'heading 2' || style === 'subtitle') isHeading = 2;
-    else if (style.startsWith('heading')) isHeading = 3;
+  if (pStyleId) {
+    const s = pStyleId.toLowerCase();
+    if (s === 'title' || s === 'heading1' || s === 'heading 1') isHeading = 1;
+    else if (s === 'heading2' || s === 'heading 2' || s === 'subtitle') isHeading = 2;
+    else if (s.startsWith('heading')) isHeading = 3;
   }
 
   const isListItem = /<w:numPr\b/.test(pXml);
   const hasPageBreak = /<w:br\b[^>]*w:type=["']page["']/.test(pXml);
 
   const embedIds: string[] = [];
-  const blipRegex = /<a:blip\b[^>]*r:embed=["']([^"']+)["']/g;
+  const blipRegex = /<a:blip\b[^>]*r:embed=["']([^"']+)["']|<v:imagedata\b[^>]*r:id=["']([^"']+)["']/g;
   let bm: RegExpExecArray | null;
   while ((bm = blipRegex.exec(pXml)) !== null) {
-    embedIds.push(bm[1]);
+    const id = bm[1] || bm[2];
+    if (id) embedIds.push(id);
   }
 
-  // Walk text runs, tabs, and line breaks cleanly
-  const textParts: string[] = [];
-  const tokenRegex = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>|<w:tab\s*\/>|<w:br(?:\s[^>]*)?\/>/g;
-  let tm: RegExpExecArray | null;
-  while ((tm = tokenRegex.exec(pXml)) !== null) {
-    if (tm[1] !== undefined) {
-      textParts.push(unescapeXmlEntities(tm[1]));
-    } else if (tm[0].startsWith('<w:tab')) {
-      textParts.push('    ');
-    } else if (tm[0].startsWith('<w:br') && !/w:type=["']page["']/.test(tm[0])) {
-      textParts.push('\n');
+  // Paragraph-level run defaults
+  const pRPrXml = directPPrXml?.match(/<w:rPr\b[^>]*>([\s\S]*?)<\/w:rPr>/)?.[1];
+  const pRPr = parseRunProperties(pRPrXml, themeColors);
+
+  // Extract styled runs sequentially
+  const runs: StyledRun[] = [];
+  const runRegex = /<w:r\b(?:\s[^>]*)?>([\s\S]*?)<\/w:r>/g;
+  let rm: RegExpExecArray | null;
+  while ((rm = runRegex.exec(pXml)) !== null) {
+    const rXml = rm[1];
+    const rPrXml = rXml.match(/<w:rPr\b[^>]*>([\s\S]*?)<\/w:rPr>/)?.[1];
+    const rPr = parseRunProperties(rPrXml, themeColors);
+    const charStyle = rPr.rStyle ? resolveInheritedStyle(rPr.rStyle, stylesheet.stylesById).rPr : undefined;
+
+    const textParts: string[] = [];
+    const tokenRegex = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>|<w:tab\s*\/>|<w:br(?:\s[^>]*)?\/>/g;
+    let tm: RegExpExecArray | null;
+    while ((tm = tokenRegex.exec(rXml)) !== null) {
+      if (tm[1] !== undefined) {
+        textParts.push(unescapeXmlEntities(tm[1]));
+      } else if (tm[0].startsWith('<w:tab')) {
+        textParts.push('    ');
+      } else if (tm[0].startsWith('<w:br') && !/w:type=["']page["']/.test(tm[0])) {
+        textParts.push('\n');
+      }
     }
+
+    const runText = textParts.join('');
+    if (!runText) continue;
+
+    const resolvedRun = mergeDefinedRunStyles(
+      stylesheet.defaultRPr,
+      inherited.rPr,
+      extraBaseRPr,
+      pRPr,
+      charStyle,
+      rPr
+    );
+
+    // Apply tasteful Word heading fallback sizes if document omitted explicit font sizes
+    if (!resolvedRun.fontSizePt && isHeading) {
+      resolvedRun.fontSizePt = isHeading === 1 ? 20 : isHeading === 2 ? 15 : 13;
+    }
+    if (resolvedRun.bold === undefined && isHeading) {
+      resolvedRun.bold = true;
+    }
+
+    resolvedRun.text = runText;
+    runs.push(resolvedRun);
   }
 
   return {
-    text: textParts.join(''),
+    text: runs.map((r) => r.text).join(''),
+    runs,
+    paraStyle,
     isHeading,
     isListItem,
     embedIds,
@@ -200,7 +739,7 @@ function extractWordParagraph(pXml: string): {
 }
 
 /**
- * Parses a .docx OpenXML archive into structured blocks (headings, paragraphs, lists, tables, images)
+ * Parses a .docx OpenXML archive into style-preserving structured blocks
  */
 export function parseDocxBytes(bytes: Uint8Array): DocumentBlock[] {
   if (isOle2BinaryHeader(bytes)) {
@@ -222,13 +761,18 @@ export function parseDocxBytes(bytes: Uint8Array): DocumentBlock[] {
   const relsEntry = files['word/_rels/document.xml.rels'];
   const relsMap = relsEntry ? parseRelationshipsXml(strFromU8(relsEntry)) : {};
 
+  const themeEntry = files['word/theme/theme1.xml'];
+  const themeColors = parseThemeColors(themeEntry ? strFromU8(themeEntry) : undefined);
+
+  const stylesEntry = files['word/styles.xml'];
+  const stylesheet = parseWordStylesheet(stylesEntry ? strFromU8(stylesEntry) : undefined, themeColors);
+
   const bodyMatch = docXml.match(/<w:body\b[^>]*>([\s\S]*?)<\/w:body>/);
   const bodyXml = bodyMatch ? bodyMatch[1] : docXml;
 
   const blocks: DocumentBlock[] = [];
   let cursor = 0;
 
-  // Iterate top-level children of <w:body> (either <w:tbl> or <w:p>)
   while (cursor < bodyXml.length) {
     const nextP = bodyXml.indexOf('<w:p', cursor);
     const nextTbl = bodyXml.indexOf('<w:tbl', cursor);
@@ -247,27 +791,84 @@ export function parseDocxBytes(bytes: Uint8Array): DocumentBlock[] {
       if (tblEnd === -1) break;
 
       const tblXml = bodyXml.slice(nextTbl, tblEnd + 8);
+      const tblPrXml = tblXml.match(/<w:tblPr\b[^>]*>([\s\S]*?)<\/w:tblPr>/)?.[1];
+      const tblStyleId = tblPrXml?.match(/<w:tblStyle\b[^>]*w:val=["']([^"']+)["']/)?.[1];
+      const tblStyleEntry = tblStyleId ? stylesheet.stylesById[tblStyleId] : undefined;
+
+      // Table border color
+      const tblBorderTag = tblPrXml?.match(/<w:(?:top|insideH|left)\b([^>]*)\/?>/);
+      const borderColor = tblBorderTag
+        ? resolveColorAttributes(tblBorderTag[1], 'color', 'themeColor', 'themeTint', 'themeShade', themeColors)
+        : undefined;
+
+      // Column grid widths -> proportional colRatios
+      const gridCols = Array.from(tblXml.matchAll(/<w:gridCol\b[^>]*w:w=["'](\d+)["']/g)).map((m) =>
+        parseInt(m[1], 10)
+      );
+      const totalGridW = gridCols.reduce((a, b) => a + b, 0);
+      const colRatios = totalGridW > 0 ? gridCols.map((w) => w / totalGridW) : undefined;
+
       const rows: string[][] = [];
+      const styledRows: StyledTableCell[][] = [];
       const rowRegex = /<w:tr\b[^>]*>([\s\S]*?)<\/w:tr>/g;
       let rm: RegExpExecArray | null;
+      let rIndex = 0;
+
       while ((rm = rowRegex.exec(tblXml)) !== null) {
-        const rowCells: string[] = [];
+        const isFirstRow = rIndex === 0;
+        const extraFirstRowRPr = isFirstRow ? tblStyleEntry?.firstRowRPr : undefined;
+        const defaultRowBg = isFirstRow ? tblStyleEntry?.firstRowBgColor : undefined;
+
+        const rowCellsText: string[] = [];
+        const rowCellsStyled: StyledTableCell[] = [];
         const cellRegex = /<w:tc\b[^>]*>([\s\S]*?)<\/w:tc>/g;
         let cm: RegExpExecArray | null;
+
         while ((cm = cellRegex.exec(rm[1])) !== null) {
-          const cellParagraphs: string[] = [];
+          const tcXml = cm[1];
+          const tcPrXml = tcXml.match(/<w:tcPr\b[^>]*>([\s\S]*?)<\/w:tcPr>/)?.[1];
+          const shdTag = tcPrXml?.match(/<w:shd\b([^>]*)\/?>/);
+          const cellBgColor = shdTag
+            ? resolveColorAttributes(shdTag[1], 'fill', 'themeFill', 'themeFillTint', 'themeFillShade', themeColors)
+            : defaultRowBg;
+
+          const cellParagraphsText: string[] = [];
+          const cellParagraphsStyled: Array<{ runs: StyledRun[]; align?: TextAlignment }> = [];
+
           const cellPRegex = /<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g;
           let cpm: RegExpExecArray | null;
-          while ((cpm = cellPRegex.exec(cm[1])) !== null) {
-            const p = extractWordParagraph(cpm[1]);
-            if (p.text.trim()) cellParagraphs.push(p.text.trim());
+          while ((cpm = cellPRegex.exec(tcXml)) !== null) {
+            const p = extractWordParagraph(cpm[1], themeColors, stylesheet, extraFirstRowRPr);
+            if (p.text.trim()) {
+              cellParagraphsText.push(p.text.trim());
+              cellParagraphsStyled.push({ runs: p.runs, align: p.paraStyle.align });
+            }
           }
-          rowCells.push(cellParagraphs.join(' '));
+
+          const joinedText = cellParagraphsText.join(' ');
+          rowCellsText.push(joinedText);
+          rowCellsStyled.push({
+            text: joinedText,
+            paragraphs: cellParagraphsStyled,
+            bgColor: cellBgColor,
+          });
         }
-        if (rowCells.length > 0) rows.push(rowCells);
+
+        if (rowCellsText.length > 0) {
+          rows.push(rowCellsText);
+          styledRows.push(rowCellsStyled);
+          rIndex++;
+        }
       }
+
       if (rows.length > 0) {
-        blocks.push({ type: 'table', rows });
+        blocks.push({
+          type: 'table',
+          rows,
+          styledRows,
+          colRatios,
+          borderColor,
+        });
       }
       cursor = tblEnd + 8;
     } else {
@@ -286,7 +887,7 @@ export function parseDocxBytes(bytes: Uint8Array): DocumentBlock[] {
       if (pEnd === -1) break;
 
       const pXml = bodyXml.slice(nextP, pEnd + 6);
-      const parsedP = extractWordParagraph(pXml);
+      const parsedP = extractWordParagraph(pXml, themeColors, stylesheet);
 
       if (parsedP.hasPageBreak) {
         blocks.push({ type: 'page-break' });
@@ -303,18 +904,43 @@ export function parseDocxBytes(bytes: Uint8Array): DocumentBlock[] {
               mimeType: mimeFromImageExtension(zipPath),
               bytes: mediaBytes,
               name: zipPath.split('/').pop() || 'image.png',
+              align: parsedP.paraStyle.align,
             });
           }
         }
       }
 
       if (parsedP.text.trim()) {
+        const commonStyle = {
+          runs: parsedP.runs,
+          align: parsedP.paraStyle.align,
+          bgColor: parsedP.paraStyle.bgColor,
+          borderBottomColor: parsedP.paraStyle.borderBottomColor,
+          borderLeftColor: parsedP.paraStyle.borderLeftColor,
+          spaceBeforePt: parsedP.paraStyle.spaceBeforePt,
+          spaceAfterPt: parsedP.paraStyle.spaceAfterPt,
+          indentLeftPt: parsedP.paraStyle.indentLeftPt,
+        };
+
         if (parsedP.isHeading) {
-          blocks.push({ type: 'heading', level: parsedP.isHeading, text: parsedP.text.trim() });
+          blocks.push({
+            type: 'heading',
+            level: parsedP.isHeading,
+            text: parsedP.text.trim(),
+            ...commonStyle,
+          });
         } else if (parsedP.isListItem) {
-          blocks.push({ type: 'list-item', text: parsedP.text.trim() });
+          blocks.push({
+            type: 'list-item',
+            text: parsedP.text.trim(),
+            ...commonStyle,
+          });
         } else {
-          blocks.push({ type: 'paragraph', text: parsedP.text.trim() });
+          blocks.push({
+            type: 'paragraph',
+            text: parsedP.text.trim(),
+            ...commonStyle,
+          });
         }
       }
 
@@ -799,6 +1425,32 @@ export function blocksToPlainText(blocks: DocumentBlock[]): string {
   return out.join('\n\n').trim();
 }
 
+function renderRunsToHtml(runs: StyledRun[] | undefined, fallbackText: string): string {
+  if (!runs || runs.length === 0) {
+    return escapeHtml(fallbackText).replace(/\n/g, '<br />');
+  }
+  return runs
+    .map((r) => {
+      const styles: string[] = [];
+      if (r.color) styles.push(`color:${r.color}`);
+      if (r.highlight) styles.push(`background-color:${r.highlight};padding:0 2px;border-radius:2px`);
+      if (r.bold) styles.push('font-weight:700');
+      if (r.italic) styles.push('font-style:italic');
+      if (r.underline || r.strike) {
+        const dec: string[] = [];
+        if (r.underline) dec.push('underline');
+        if (r.strike) dec.push('line-through');
+        styles.push(`text-decoration:${dec.join(' ')}`);
+      }
+      if (r.fontSizePt) styles.push(`font-size:${r.fontSizePt}pt`);
+      if (r.fontFamily) styles.push(`font-family:'${escapeHtml(r.fontFamily)}',system-ui,sans-serif`);
+
+      const inner = escapeHtml(r.text).replace(/\n/g, '<br />');
+      return styles.length > 0 ? `<span style="${styles.join(';')}">${inner}</span>` : inner;
+    })
+    .join('');
+}
+
 export function blocksToHtml(blocks: DocumentBlock[], title = 'Converted Document'): string {
   const parts: string[] = [];
   let inList = false;
@@ -816,24 +1468,68 @@ export function blocksToHtml(blocks: DocumentBlock[], title = 'Converted Documen
         parts.push('<ul>');
         inList = true;
       }
-      parts.push(`  <li>${escapeHtml(b.text)}</li>`);
+      const pStyles: string[] = [];
+      if (b.align) pStyles.push(`text-align:${b.align}`);
+      if (b.bgColor) pStyles.push(`background-color:${b.bgColor};padding:4px 8px;border-radius:4px`);
+      const styleAttr = pStyles.length > 0 ? ` style="${pStyles.join(';')}"` : '';
+      parts.push(`  <li${styleAttr}>${renderRunsToHtml(b.runs, b.text)}</li>`);
       continue;
     }
     closeList();
 
-    if (b.type === 'heading') {
-      parts.push(`<h${b.level}>${escapeHtml(b.text)}</h${b.level}>`);
-    } else if (b.type === 'paragraph') {
-      parts.push(`<p>${escapeHtml(b.text).replace(/\n/g, '<br />')}</p>`);
+    if (b.type === 'heading' || b.type === 'paragraph') {
+      const pStyles: string[] = [];
+      if (b.align) pStyles.push(`text-align:${b.align}`);
+      if (b.bgColor) pStyles.push(`background-color:${b.bgColor};padding:8px 12px;border-radius:4px`);
+      if (b.borderBottomColor) pStyles.push(`border-bottom:2px solid ${b.borderBottomColor};padding-bottom:6px`);
+      if (b.borderLeftColor) pStyles.push(`border-left:4px solid ${b.borderLeftColor};padding-left:12px`);
+      if (b.indentLeftPt) pStyles.push(`margin-left:${b.indentLeftPt}pt`);
+      const styleAttr = pStyles.length > 0 ? ` style="${pStyles.join(';')}"` : '';
+      const content = renderRunsToHtml(b.runs, b.text);
+      if (b.type === 'heading') {
+        parts.push(`<h${b.level}${styleAttr}>${content}</h${b.level}>`);
+      } else {
+        parts.push(`<p${styleAttr}>${content}</p>`);
+      }
     } else if (b.type === 'page-break') {
       parts.push('<hr />');
     } else if (b.type === 'table' && b.rows.length > 0) {
-      const head = `<thead><tr>${b.rows[0].map((c) => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>`;
-      const body = `<tbody>${b.rows
-        .slice(1)
-        .map((r) => `<tr>${r.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`)
-        .join('')}</tbody>`;
-      parts.push(`<table>${head}${body}</table>`);
+      const borderStyle = b.borderColor ? `border-color:${b.borderColor};` : '';
+      if (b.styledRows && b.styledRows.length > 0) {
+        const rowsHtml = b.styledRows
+          .map((row, rIdx) => {
+            const tag = rIdx === 0 ? 'th' : 'td';
+            const cellsHtml = row
+              .map((cell, cIdx) => {
+                const cStyles: string[] = [];
+                if (b.borderColor) cStyles.push(borderStyle);
+                if (cell.bgColor) cStyles.push(`background-color:${cell.bgColor}`);
+                if (b.colRatios?.[cIdx]) cStyles.push(`width:${(b.colRatios[cIdx] * 100).toFixed(1)}%`);
+                const cellContent =
+                  cell.paragraphs.length > 0
+                    ? cell.paragraphs
+                        .map((p) => {
+                          const alignStyle = p.align ? ` style="text-align:${p.align};margin:0"` : ' style="margin:0"';
+                          return `<p${alignStyle}>${renderRunsToHtml(p.runs, cell.text)}</p>`;
+                        })
+                        .join('')
+                    : escapeHtml(cell.text);
+                const styleAttr = cStyles.length > 0 ? ` style="${cStyles.join(';')}"` : '';
+                return `<${tag}${styleAttr}>${cellContent}</${tag}>`;
+              })
+              .join('');
+            return `<tr>${cellsHtml}</tr>`;
+          })
+          .join('');
+        parts.push(`<table><tbody>${rowsHtml}</tbody></table>`);
+      } else {
+        const head = `<thead><tr>${b.rows[0].map((c) => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>`;
+        const body = `<tbody>${b.rows
+          .slice(1)
+          .map((r) => `<tr>${r.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`)
+          .join('')}</tbody>`;
+        parts.push(`<table>${head}${body}</table>`);
+      }
     }
   }
   closeList();
@@ -844,7 +1540,7 @@ export function blocksToHtml(blocks: DocumentBlock[], title = 'Converted Documen
     '<head>',
     '  <meta charset="UTF-8" />',
     `  <title>${escapeHtml(title)}</title>`,
-    '  <style>body{font-family:system-ui,-apple-system,sans-serif;max-width:860px;margin:2rem auto;padding:0 1.25rem;line-height:1.65;color:#0f172a}h1,h2,h3{margin-top:1.5em;color:#0f172a}table{border-collapse:collapse;width:100%;margin:1.25rem 0}th,td{border:1px solid #cbd5e1;padding:8px 12px;text-align:left}th{background:#f1f5f9}hr{border:none;border-top:1px dashed #cbd5e1;margin:2rem 0}</style>',
+    '  <style>body{font-family:system-ui,-apple-system,sans-serif;max-width:860px;margin:2rem auto;padding:0 1.25rem;line-height:1.65;color:#0f172a}h1,h2,h3{margin-top:1.25em}table{border-collapse:collapse;width:100%;margin:1.25rem 0}th,td{border:1px solid #cbd5e1;padding:8px 12px;text-align:left;vertical-align:top}th{background:#f1f5f9}hr{border:none;border-top:1px dashed #cbd5e1;margin:2rem 0}</style>',
     '</head>',
     '<body>',
     ...parts,
@@ -879,51 +1575,47 @@ export function slidesToMarkdown(slides: ParsedPresentationSlide[]): string {
 /*                     High-DPI Canvas Multi-Page PDF Engine                  */
 /* -------------------------------------------------------------------------- */
 
-function wrapCanvasText(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number
-): string[] {
+function wrapCanvasText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+  const lines: string[] = [];
   const paragraphs = text.split('\n');
-  const wrapped: string[] = [];
-
   for (const para of paragraphs) {
+    if (!para.trim()) {
+      lines.push('');
+      continue;
+    }
     const words = para.split(/\s+/);
-    let currentLine = '';
-
+    let current = '';
     for (const word of words) {
-      const candidate = currentLine ? `${currentLine} ${word}` : word;
+      const candidate = current ? `${current} ${word}` : word;
       if (ctx.measureText(candidate).width <= maxWidth) {
-        currentLine = candidate;
+        current = candidate;
       } else {
-        if (currentLine) wrapped.push(currentLine);
-        if (ctx.measureText(word).width <= maxWidth) {
-          currentLine = word;
-        } else {
-          // Break very long continuous tokens/URLs cleanly
-          let slice = '';
+        if (current) lines.push(current);
+        if (ctx.measureText(word).width > maxWidth) {
+          let chunk = '';
           for (const ch of word) {
-            if (ctx.measureText(slice + ch).width > maxWidth) {
-              wrapped.push(slice);
-              slice = ch;
+            if (ctx.measureText(chunk + ch).width > maxWidth && chunk) {
+              lines.push(chunk);
+              chunk = ch;
             } else {
-              slice += ch;
+              chunk += ch;
             }
           }
-          currentLine = slice;
+          current = chunk;
+        } else {
+          current = word;
         }
       }
     }
-    if (currentLine) wrapped.push(currentLine);
+    if (current) lines.push(current);
   }
-
-  return wrapped.length > 0 ? wrapped : [''];
+  return lines.length > 0 ? lines : [''];
 }
 
 async function canvasToJpegBytes(canvas: HTMLCanvasElement, quality = 0.92): Promise<Uint8Array> {
-  const blob: Blob = await new Promise((resolve, reject) => {
+  const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
-      (b) => (b ? resolve(b) : reject(new Error('Failed to encode PDF page'))),
+      (b) => (b ? resolve(b) : reject(new Error('Canvas JPEG export failed.'))),
       'image/jpeg',
       quality
     );
@@ -933,27 +1625,226 @@ async function canvasToJpegBytes(canvas: HTMLCanvasElement, quality = 0.92): Pro
 
 async function loadImageFromBytes(bytes: Uint8Array, mimeType: string): Promise<HTMLImageElement | null> {
   try {
-    const blob = new Blob([bytes.buffer as ArrayBuffer], { type: mimeType });
+    const blob = new Blob([bytes.buffer as ArrayBuffer], { type: mimeType || 'image/png' });
     const url = URL.createObjectURL(blob);
-    return await new Promise((resolve) => {
+    try {
       const img = new Image();
-      img.onload = () => {
-        URL.revokeObjectURL(url);
-        resolve(img);
-      };
-      img.onerror = () => {
-        URL.revokeObjectURL(url);
-        resolve(null);
-      };
-      img.src = url;
-    });
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error('Image load failed'));
+        img.src = url;
+      });
+      return img;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   } catch {
     return null;
   }
 }
 
+interface CanvasToken {
+  text: string;
+  width: number;
+  fontCss: string;
+  fontPx: number;
+  color: string;
+  highlight?: string;
+  underline?: boolean;
+  strike?: boolean;
+  isNewline?: boolean;
+  isWhitespace?: boolean;
+}
+
+interface WrappedStyledLine {
+  tokens: CanvasToken[];
+  totalWidth: number;
+  maxFontPx: number;
+  lineHeight: number;
+}
+
+const PT_TO_PX = 2.08;
+
+function buildCanvasFont(run: StyledRun, fallbackPt: number, fallbackBold = false): {
+  fontCss: string;
+  fontPx: number;
+} {
+  const pt = run.fontSizePt || fallbackPt;
+  const px = Math.max(14, Math.round(pt * PT_TO_PX));
+  const weight = (run.bold ?? fallbackBold) ? '700' : '400';
+  const italic = run.italic ? 'italic ' : '';
+  const family = run.fontFamily
+    ? `"${run.fontFamily}", system-ui, -apple-system, sans-serif`
+    : 'system-ui, -apple-system, sans-serif';
+  return {
+    fontCss: `${italic}${weight} ${px}px ${family}`,
+    fontPx: px,
+  };
+}
+
+function layoutStyledRuns(
+  ctx: CanvasRenderingContext2D,
+  runs: StyledRun[],
+  maxWidth: number,
+  fallbackPt: number,
+  fallbackBold = false,
+  fallbackColor = '#0F172A'
+): WrappedStyledLine[] {
+  const rawTokens: CanvasToken[] = [];
+
+  for (const run of runs) {
+    const { fontCss, fontPx } = buildCanvasFont(run, fallbackPt, fallbackBold);
+    const color = run.color || fallbackColor;
+    ctx.font = fontCss;
+
+    const segments = run.text.split(/(\n|\s+)/);
+    for (const seg of segments) {
+      if (!seg) continue;
+      if (seg === '\n') {
+        rawTokens.push({
+          text: '',
+          width: 0,
+          fontCss,
+          fontPx,
+          color,
+          isNewline: true,
+        });
+        continue;
+      }
+
+      const w = ctx.measureText(seg).width;
+      if (w <= maxWidth || /^\s+$/.test(seg)) {
+        rawTokens.push({
+          text: seg,
+          width: w,
+          fontCss,
+          fontPx,
+          color,
+          highlight: run.highlight,
+          underline: run.underline,
+          strike: run.strike,
+          isWhitespace: /^\s+$/.test(seg),
+        });
+      } else {
+        // Split very long unbroken words cleanly across lines
+        let chunk = '';
+        for (const ch of seg) {
+          if (ctx.measureText(chunk + ch).width > maxWidth && chunk) {
+            rawTokens.push({
+              text: chunk,
+              width: ctx.measureText(chunk).width,
+              fontCss,
+              fontPx,
+              color,
+              highlight: run.highlight,
+              underline: run.underline,
+              strike: run.strike,
+            });
+            chunk = ch;
+          } else {
+            chunk += ch;
+          }
+        }
+        if (chunk) {
+          rawTokens.push({
+            text: chunk,
+            width: ctx.measureText(chunk).width,
+            fontCss,
+            fontPx,
+            color,
+            highlight: run.highlight,
+            underline: run.underline,
+            strike: run.strike,
+          });
+        }
+      }
+    }
+  }
+
+  const lines: WrappedStyledLine[] = [];
+  let currentTokens: CanvasToken[] = [];
+  let currentWidth = 0;
+
+  const commitLine = () => {
+    // Trim trailing whitespace token from wrapped line
+    while (currentTokens.length > 0 && currentTokens[currentTokens.length - 1].isWhitespace) {
+      const popped = currentTokens.pop()!;
+      currentWidth -= popped.width;
+    }
+    const maxFontPx = currentTokens.reduce(
+      (max, t) => Math.max(max, t.fontPx),
+      Math.round(fallbackPt * PT_TO_PX)
+    );
+    lines.push({
+      tokens: currentTokens,
+      totalWidth: Math.max(0, currentWidth),
+      maxFontPx,
+      lineHeight: Math.round(maxFontPx * 1.42),
+    });
+    currentTokens = [];
+    currentWidth = 0;
+  };
+
+  for (const tok of rawTokens) {
+    if (tok.isNewline) {
+      commitLine();
+      continue;
+    }
+    if (currentTokens.length === 0 && tok.isWhitespace) {
+      continue;
+    }
+    if (currentWidth + tok.width > maxWidth && currentTokens.length > 0 && !tok.isWhitespace) {
+      commitLine();
+    }
+    currentTokens.push(tok);
+    currentWidth += tok.width;
+  }
+
+  if (currentTokens.length > 0 || lines.length === 0) {
+    commitLine();
+  }
+
+  return lines;
+}
+
+function drawStyledLine(
+  ctx: CanvasRenderingContext2D,
+  line: WrappedStyledLine,
+  boxX: number,
+  boxWidth: number,
+  baselineY: number,
+  align: TextAlignment = 'left'
+) {
+  let cursorX = boxX;
+  if (align === 'center') {
+    cursorX = boxX + Math.max(0, (boxWidth - line.totalWidth) / 2);
+  } else if (align === 'right') {
+    cursorX = boxX + Math.max(0, boxWidth - line.totalWidth);
+  }
+
+  for (const tok of line.tokens) {
+    if (tok.highlight && tok.width > 0) {
+      ctx.fillStyle = tok.highlight;
+      ctx.fillRect(cursorX, baselineY - tok.fontPx * 0.88, tok.width + 1, tok.fontPx * 1.15);
+    }
+
+    ctx.font = tok.fontCss;
+    ctx.fillStyle = tok.color;
+    ctx.fillText(tok.text, cursorX, baselineY);
+
+    if (tok.underline && tok.width > 0 && !tok.isWhitespace) {
+      ctx.fillRect(cursorX, baselineY + Math.max(2, tok.fontPx * 0.12), tok.width, Math.max(1.5, tok.fontPx * 0.06));
+    }
+    if (tok.strike && tok.width > 0 && !tok.isWhitespace) {
+      ctx.fillRect(cursorX, baselineY - tok.fontPx * 0.3, tok.width, Math.max(1.5, tok.fontPx * 0.06));
+    }
+
+    cursorX += tok.width;
+  }
+}
+
 /**
- * Renders structured document blocks onto A4 high-DPI pages and builds a valid multi-page PDF
+ * Renders style-preserving document blocks (colors, highlights, alignments, tables, images) onto A4 pages
  */
 export async function renderBlocksToPdfBytes(blocks: DocumentBlock[]): Promise<Uint8Array> {
   const PAGE_W = 1240;
@@ -1002,7 +1893,10 @@ export async function renderBlocksToPdfBytes(blocks: DocumentBlock[]): Promise<U
         const drawW = Math.round(img.width * scale);
         const drawH = Math.round(img.height * scale);
         ensureSpace(drawH + 24);
-        ctx.drawImage(img, MARGIN_X, y, drawW, drawH);
+        let drawX = MARGIN_X;
+        if (block.align === 'center') drawX = MARGIN_X + Math.round((CONTENT_W - drawW) / 2);
+        else if (block.align === 'right') drawX = MARGIN_X + CONTENT_W - drawW;
+        ctx.drawImage(img, drawX, y, drawW, drawH);
         y += drawH + 28;
       }
       continue;
@@ -1010,30 +1904,73 @@ export async function renderBlocksToPdfBytes(blocks: DocumentBlock[]): Promise<U
 
     if (block.type === 'table') {
       const colCount = Math.max(1, ...block.rows.map((r) => r.length));
-      const colW = CONTENT_W / colCount;
-      ctx.font = '22px system-ui, -apple-system, sans-serif';
+      const colWidths =
+        block.colRatios && block.colRatios.length === colCount
+          ? block.colRatios.map((ratio) => ratio * CONTENT_W)
+          : Array.from({ length: colCount }, () => CONTENT_W / colCount);
+      const cellBorderColor = block.borderColor || '#CBD5E1';
 
       for (let rIdx = 0; rIdx < block.rows.length; rIdx++) {
-        const row = block.rows[rIdx];
-        const wrappedCells = row.map((cell) => wrapCanvasText(ctx, cell, colW - 18));
-        const maxLines = Math.max(1, ...wrappedCells.map((lines) => lines.length));
-        const rowH = maxLines * 30 + 18;
+        const styledRow = block.styledRows?.[rIdx];
+        const plainRow = block.rows[rIdx];
+
+        const cellLayouts = Array.from({ length: colCount }, (_, cIdx) => {
+          const cw = colWidths[cIdx] - 20;
+          const cell = styledRow?.[cIdx];
+          if (cell && cell.paragraphs.length > 0) {
+            return cell.paragraphs.map((p) => ({
+              align: p.align || 'left',
+              lines: layoutStyledRuns(ctx, p.runs, cw, 10.5, rIdx === 0, '#0F172A'),
+            }));
+          }
+          const cellText = plainRow[cIdx] || '';
+          return [
+            {
+              align: 'left' as TextAlignment,
+              lines: layoutStyledRuns(
+                ctx,
+                [{ text: cellText, bold: rIdx === 0 }],
+                cw,
+                10.5,
+                rIdx === 0,
+                '#0F172A'
+              ),
+            },
+          ];
+        });
+
+        const cellHeights = cellLayouts.map((paras) => {
+          let h = 16;
+          paras.forEach((p) => {
+            p.lines.forEach((ln) => {
+              h += ln.lineHeight;
+            });
+          });
+          return Math.max(44, h + 6);
+        });
+        const rowH = Math.max(...cellHeights);
         ensureSpace(rowH + 4);
 
+        let cx = MARGIN_X;
         for (let cIdx = 0; cIdx < colCount; cIdx++) {
-          const cx = MARGIN_X + cIdx * colW;
-          ctx.fillStyle = rIdx === 0 ? '#f1f5f9' : '#ffffff';
+          const colW = colWidths[cIdx];
+          const cell = styledRow?.[cIdx];
+          const bg = cell?.bgColor || (rIdx === 0 && !styledRow ? '#F1F5F9' : '#FFFFFF');
+
+          ctx.fillStyle = bg;
           ctx.fillRect(cx, y, colW, rowH);
-          ctx.strokeStyle = '#cbd5e1';
+          ctx.strokeStyle = cellBorderColor;
           ctx.lineWidth = 1.5;
           ctx.strokeRect(cx, y, colW, rowH);
 
-          ctx.fillStyle = '#0f172a';
-          ctx.font = rIdx === 0 ? 'bold 21px system-ui, sans-serif' : '21px system-ui, sans-serif';
-          const lines = wrappedCells[cIdx] || [''];
-          lines.forEach((ln, li) => {
-            ctx.fillText(ln, cx + 10, y + 30 + li * 28);
-          });
+          let cy = y + 12;
+          for (const para of cellLayouts[cIdx]) {
+            for (const ln of para.lines) {
+              drawStyledLine(ctx, ln, cx + 10, colW - 20, cy + ln.maxFontPx * 0.85, para.align);
+              cy += ln.lineHeight;
+            }
+          }
+          cx += colW;
         }
         y += rowH;
       }
@@ -1041,46 +1978,73 @@ export async function renderBlocksToPdfBytes(blocks: DocumentBlock[]): Promise<U
       continue;
     }
 
-    if (block.type === 'heading') {
-      const fontSize = block.level === 1 ? 40 : block.level === 2 ? 32 : 27;
-      const lineHeight = fontSize + 14;
-      ctx.font = `bold ${fontSize}px system-ui, -apple-system, sans-serif`;
-      ctx.fillStyle = '#0f172a';
-      const lines = wrapCanvasText(ctx, block.text, CONTENT_W);
-      ensureSpace(lines.length * lineHeight + 24);
-      y += 10;
-      for (const line of lines) {
-        ctx.fillText(line, MARGIN_X, y + fontSize * 0.85);
-        y += lineHeight;
+    // Heading, List Item, or Paragraph
+    const fallbackPt =
+      block.type === 'heading' ? (block.level === 1 ? 19 : block.level === 2 ? 15 : 13) : 11;
+    const fallbackBold = block.type === 'heading';
+    const isList = block.type === 'list-item';
+    const indentPx = Math.round((block.indentLeftPt || 0) * PT_TO_PX) + (isList ? 36 : 0);
+    const padX = block.bgColor || block.borderLeftColor ? 16 : 0;
+    const availW = Math.max(120, CONTENT_W - indentPx - padX * 2);
+
+    const runsToLayout: StyledRun[] =
+      block.runs && block.runs.length > 0
+        ? block.runs
+        : [{ text: block.text, bold: fallbackBold }];
+
+    const lines = layoutStyledRuns(ctx, runsToLayout, availW, fallbackPt, fallbackBold, '#0F172A');
+    const totalTextH = lines.reduce((sum, l) => sum + l.lineHeight, 0);
+    const boxPadY = block.bgColor ? 12 : 0;
+    const spaceBefore = Math.min(48, Math.round((block.spaceBeforePt || 0) * PT_TO_PX));
+    const spaceAfter = Math.min(48, Math.round((block.spaceAfterPt ?? (block.type === 'heading' ? 8 : 7)) * PT_TO_PX));
+
+    ensureSpace(Math.min(PAGE_H - MARGIN_TOP - MARGIN_BOTTOM - 20, spaceBefore + totalTextH + boxPadY * 2));
+    y += spaceBefore;
+
+    if (block.bgColor || block.borderLeftColor) {
+      const boxH = totalTextH + boxPadY * 2;
+      const boxX = MARGIN_X + (isList ? 0 : indentPx);
+      const boxW = CONTENT_W - (isList ? 0 : indentPx);
+      if (block.bgColor) {
+        ctx.fillStyle = block.bgColor;
+        ctx.fillRect(boxX, y, boxW, boxH);
       }
-      y += 14;
-    } else if (block.type === 'list-item') {
-      const fontSize = 24;
-      const lineHeight = 36;
-      ctx.font = `${fontSize}px system-ui, -apple-system, sans-serif`;
-      ctx.fillStyle = '#1e293b';
-      const lines = wrapCanvasText(ctx, block.text, CONTENT_W - 36);
-      ensureSpace(lines.length * lineHeight + 10);
-      ctx.fillText('•', MARGIN_X + 8, y + fontSize * 0.85);
-      for (const line of lines) {
-        ensureSpace(lineHeight);
-        ctx.fillText(line, MARGIN_X + 36, y + fontSize * 0.85);
-        y += lineHeight;
+      if (block.borderLeftColor) {
+        ctx.fillStyle = block.borderLeftColor;
+        ctx.fillRect(boxX, y, 6, boxH);
       }
-      y += 8;
-    } else {
-      const fontSize = 24;
-      const lineHeight = 37;
-      ctx.font = `${fontSize}px system-ui, -apple-system, sans-serif`;
-      ctx.fillStyle = '#1e293b';
-      const lines = wrapCanvasText(ctx, block.text, CONTENT_W);
-      for (const line of lines) {
-        ensureSpace(lineHeight);
-        ctx.fillText(line, MARGIN_X, y + fontSize * 0.85);
-        y += lineHeight;
-      }
-      y += 18;
     }
+
+    if (boxPadY > 0) y += boxPadY;
+
+    if (isList && lines.length > 0) {
+      ctx.font = `700 ${lines[0].maxFontPx}px system-ui, sans-serif`;
+      ctx.fillStyle = lines[0].tokens[0]?.color || '#0F172A';
+      ctx.fillText('•', MARGIN_X + Math.round((block.indentLeftPt || 0) * PT_TO_PX) + 10, y + lines[0].maxFontPx * 0.85);
+    }
+
+    for (const line of lines) {
+      ensureSpace(line.lineHeight);
+      drawStyledLine(
+        ctx,
+        line,
+        MARGIN_X + indentPx + padX,
+        availW,
+        y + line.maxFontPx * 0.85,
+        block.align || 'left'
+      );
+      y += line.lineHeight;
+    }
+
+    if (boxPadY > 0) y += boxPadY;
+
+    if (block.borderBottomColor) {
+      ctx.fillStyle = block.borderBottomColor;
+      ctx.fillRect(MARGIN_X, y + 4, CONTENT_W, 3);
+      y += 10;
+    }
+
+    y += spaceAfter;
   }
 
   // Add subtle page numbers and encode JPEGs
@@ -1486,6 +2450,7 @@ export async function convertDocumentFile(
 
     const checks = [
       `${textCount} text/table blocks preserved in UTF-8`,
+      'Text colors, highlights, alignments, borders, and table cell shading preserved',
       ...(imageCount > 0 ? [`${imageCount} embedded image(s) included`] : []),
     ];
 
@@ -1504,7 +2469,7 @@ export async function convertDocumentFile(
           summary: `Converted Word (.docx) cleanly into portable PDF`,
           checks,
           warnings: [
-            'Headings, paragraphs, lists, tables, and embedded images are preserved cleanly; custom Word macros/themes are rendered with clean typography.',
+            'Headings, theme/run colors, highlights, alignments, table shading, and embedded images are preserved 100% locally in your browser; proprietary desktop fonts not installed on your OS or complex floating SmartArt/macros use clean system fallbacks.',
           ],
           recordCount: textCount,
         },
