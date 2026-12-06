@@ -3,9 +3,9 @@ import { discoverTools, scoreTool, extractRequestedSubject } from '../discovery'
 import { getAllTools, getAvailableTools, getToolById, getToolByRoute } from '../registry';
 
 describe('Tool Registry', () => {
-  it('contains available tools including favicon generator', () => {
+  it('contains available tools including pdf-image-annotator', () => {
     const available = getAvailableTools();
-    expect(available).toHaveLength(6);
+    expect(available).toHaveLength(7);
     expect(available.map((t) => t.id)).toEqual([
       'word-counter',
       'qr-code-generator',
@@ -13,6 +13,7 @@ describe('Tool Registry', () => {
       'file-converter',
       'screen-recorder',
       'favicon-generator',
+      'pdf-image-annotator',
     ]);
   });
 
@@ -41,6 +42,10 @@ describe('Tool Registry', () => {
     const faviconGenerator = getToolById('favicon-generator');
     expect(faviconGenerator).toBeDefined();
     expect(faviconGenerator?.name).toBe('Favicon Generator');
+
+    const annotator = getToolById('pdf-image-annotator');
+    expect(annotator).toBeDefined();
+    expect(annotator?.name).toBe('Annotate & Markup');
   });
 
   it('retrieves tools by route', () => {
@@ -61,6 +66,9 @@ describe('Tool Registry', () => {
 
     const faviconTool = getToolByRoute('/tools/favicon-generator');
     expect(faviconTool?.id).toBe('favicon-generator');
+
+    const annotatorTool = getToolByRoute('/tools/pdf-image-annotator');
+    expect(annotatorTool?.id).toBe('pdf-image-annotator');
   });
 });
 
@@ -169,6 +177,22 @@ describe('Discovery Engine', () => {
     }
   });
 
+  it('matches Annotate & Markup queries for PDFs, shapes, overlays, and redaction', () => {
+    const queries = [
+      'annotate pdf with arrows and text',
+      'draw boxes on my screenshot for feedback',
+      'overlay picture on image and mark both',
+      'blur sensitive info in a pdf',
+      'markup pdf with step callouts',
+    ];
+
+    for (const q of queries) {
+      const res = discoverTools(q);
+      expect(res.type).toBe('match');
+      expect(res.topMatch?.id).toBe('pdf-image-annotator');
+    }
+  });
+
   it('handles typos with fuzzy matching', () => {
     const res1 = discoverTools('wordcoutn my document');
     expect(res1.type).toBe('match');
@@ -187,7 +211,7 @@ describe('Discovery Engine', () => {
       expect(res.type).toBe('conversation');
       expect(res.intent).toBe('greeting');
       expect(res.replyText.toLowerCase()).toContain('what tool');
-      expect(res.matchedTools).toHaveLength(6);
+      expect(res.matchedTools).toHaveLength(7);
     }
   });
 
@@ -198,7 +222,7 @@ describe('Discovery Engine', () => {
       const res = discoverTools(q);
       expect(res.type).toBe('conversation');
       expect(res.intent).toBe('smalltalk');
-      expect(res.matchedTools).toHaveLength(6);
+      expect(res.matchedTools).toHaveLength(7);
     }
   });
 
@@ -209,7 +233,7 @@ describe('Discovery Engine', () => {
       const res = discoverTools(q);
       expect(res.type).toBe('conversation');
       expect(res.intent).toBe('identity_help');
-      expect(res.matchedTools).toHaveLength(6);
+      expect(res.matchedTools).toHaveLength(7);
     }
   });
 
@@ -232,7 +256,7 @@ describe('Discovery Engine', () => {
       const res = discoverTools(c);
       expect(res.type).toBe('conversation');
       expect(res.intent).toBe('chitchat');
-      expect(res.matchedTools).toHaveLength(6);
+      expect(res.matchedTools).toHaveLength(7);
     }
   });
 
@@ -248,7 +272,7 @@ describe('Discovery Engine', () => {
     expect(res1.type).toBe('no_match');
     expect(res1.requestedSubject).toBe('mp3 conveter');
     expect(res1.replyText).toContain('I don\'t currently have a tool for "mp3 conveter"');
-    expect(res1.matchedTools).toHaveLength(6);
+    expect(res1.matchedTools).toHaveLength(7);
 
     const res2 = discoverTools('I want to convert video to mp3');
     expect(res2.type).toBe('no_match');

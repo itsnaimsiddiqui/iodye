@@ -6,7 +6,7 @@ import Image from 'next/image';
 import { ThemeToggle } from './ThemeToggle';
 import { useTheme } from './ThemeProvider';
 import { useDonate } from './support/DonateContext';
-import { FileText, QrCode, Crop, Coffee, ArrowLeftRight, Video, Shapes } from 'lucide-react';
+import { FileText, QrCode, Crop, Coffee, ArrowLeftRight, Video, Shapes, PenTool } from 'lucide-react';
 
 export function Header() {
   const { theme } = useTheme();
@@ -89,6 +89,13 @@ export function Header() {
             >
               <Shapes className="w-3.5 h-3.5 text-brand-500" />
               <span>Favicon</span>
+            </Link>
+            <Link
+              href="/tools/pdf-image-annotator"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-900 transition"
+            >
+              <PenTool className="w-3.5 h-3.5 text-brand-500" />
+              <span>Annotate</span>
             </Link>
           </div>
 

@@ -300,6 +300,37 @@ export function scoreTool(query: string, tool: Tool): MatchResult {
       score += 60;
       matchedTerms.add('generate favicon & app icons');
     }
+  } else if (tool.id === 'pdf-image-annotator') {
+    if (
+      tokens.includes('annotate') ||
+      tokens.includes('annotation') ||
+      tokens.includes('annotator') ||
+      tokens.includes('markup') ||
+      tokens.includes('callout') ||
+      tokens.includes('callouts') ||
+      tokens.includes('highlighter') ||
+      tokens.includes('redact') ||
+      tokens.includes('redaction') ||
+      ((tokens.includes('mark') ||
+        tokens.includes('draw') ||
+        tokens.includes('arrow') ||
+        tokens.includes('arrows') ||
+        tokens.includes('shape') ||
+        tokens.includes('shapes') ||
+        tokens.includes('feedback') ||
+        tokens.includes('instruction') ||
+        tokens.includes('highlight') ||
+        tokens.includes('blur') ||
+        tokens.includes('overlay')) &&
+        (tokens.includes('pdf') ||
+          tokens.includes('image') ||
+          tokens.includes('picture') ||
+          tokens.includes('photo') ||
+          tokens.includes('screenshot')))
+    ) {
+      score += 65;
+      matchedTerms.add('annotate & markup PDF/image');
+    }
   }
 
   return {
@@ -430,6 +461,12 @@ const TOOL_REQUEST_HINT_WORDS = new Set([
   'resize',
   'crop',
   'edit',
+  'annotate',
+  'annotation',
+  'markup',
+  'highlight',
+  'redact',
+  'blur',
 ]);
 
 /**
@@ -612,6 +649,8 @@ export function discoverTools(query: string): DiscoveryResponse {
       replyText = `${prefix}Try our **Screen Recorder** to capture your screen, app window, or browser tab with audio right in your browser — with zero watermarks.`;
     } else if (topMatch.tool.id === 'favicon-generator') {
       replyText = `${prefix}Try our **Favicon Generator** to create multi-size \`favicon.ico\`, Apple Touch icons, \`site.webmanifest\`, and a ready-to-use ZIP package on your device.`;
+    } else if (topMatch.tool.id === 'pdf-image-annotator') {
+      replyText = `${prefix}Try **Annotate & Markup** to open PDFs or pictures, place overlay images, draw arrows/shapes/step callouts, blur sensitive details, and export cleanly on your device.`;
     }
 
     return {
@@ -639,7 +678,7 @@ export function discoverTools(query: string): DiscoveryResponse {
   const subject = extractRequestedSubject(trimmed);
   return {
     type: 'no_match',
-    replyText: `I don't currently have a tool for "${subject}" — right now I can help with **Word Counter**, **QR Code Generator**, **Image Editor**, **File Converter**, **Screen Recorder**, and **Favicon Generator**.\n\nWe're constantly adding new privacy-first tools based on what you need. You can request this tool below, or try one of our current tools:`,
+    replyText: `I don't currently have a tool for "${subject}" — right now I can help with **Word Counter**, **QR Code Generator**, **Image Editor**, **File Converter**, **Screen Recorder**, **Favicon Generator**, and **Annotate & Markup**.\n\nWe're constantly adding new privacy-first tools based on what you need. You can request this tool below, or try one of our current tools:`,
     matchedTools: availableTools,
     requestedSubject: subject,
     confidence: topMatch ? topMatch.score : 0,

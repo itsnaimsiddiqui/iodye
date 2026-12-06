@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ArrowRight, FileText, QrCode, ShieldCheck, Sparkles, Crop, ArrowLeftRight, Video, Shapes } from 'lucide-react';
+import { ArrowRight, FileText, QrCode, ShieldCheck, Sparkles, Crop, ArrowLeftRight, Video, Shapes, PenTool } from 'lucide-react';
 import { Tool } from '@/types/tool';
 
 interface ToolCardProps {
@@ -23,6 +23,8 @@ export function ToolCard({ tool }: ToolCardProps) {
       ? Video
       : tool.id === 'favicon-generator'
       ? Shapes
+      : tool.id === 'pdf-image-annotator'
+      ? PenTool
       : Sparkles;
 
   return (

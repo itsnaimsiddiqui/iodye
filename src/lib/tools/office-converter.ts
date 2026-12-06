@@ -2159,7 +2159,7 @@ export async function renderSlidesToPdfBytes(slides: ParsedPresentationSlide[]):
 /*                   PDF Text & Page Extraction (Lazy PDF.js)                 */
 /* -------------------------------------------------------------------------- */
 
-async function loadPdfDocument(bytes: Uint8Array) {
+export async function loadPdfDocument(bytes: Uint8Array) {
   const pdfjsLib = await import('pdfjs-dist');
   pdfjsLib.GlobalWorkerOptions.workerSrc = '/workers/pdf.worker.min.mjs';
   const loadingTask = pdfjsLib.getDocument({ data: bytes.slice() });
