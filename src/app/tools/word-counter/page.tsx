@@ -3,11 +3,18 @@ import Link from 'next/link';
 import { ArrowLeft, FileText, CheckCircle2 } from 'lucide-react';
 import { WordCounter } from '@/components/tools/WordCounter';
 import { getToolById } from '@/lib/registry';
+import { createToolMetadata, TOOL_FAQS, buildToolJsonLd } from '@/lib/seo';
+import { JsonLd } from '@/components/seo/JsonLd';
+import { ToolFaqSection } from '@/components/seo/ToolFaqSection';
 
-export const metadata: Metadata = {
-  title: 'Word Counter — Count Words, Characters, Sentences & Reading Time | iodye',
+export const metadata: Metadata = createToolMetadata({
+  pageTitle: 'Word Counter — Count Words, Characters & Reading Time',
   description:
     'Free, instant, privacy-first online word counter. Measure words, characters (with and without spaces), sentences, paragraphs, reading and speaking time in real-time in your browser.',
+  ogTitle: 'Word Counter — Real-Time Text Analyzer | iodye',
+  ogDescription:
+    'Analyze words, characters, sentences, paragraphs, and reading time in real-time. Private, on-device processing.',
+  route: '/tools/word-counter',
   keywords: [
     'word counter',
     'character count',
@@ -18,24 +25,15 @@ export const metadata: Metadata = {
     'essay word counter',
     'private word counter',
   ],
-  alternates: {
-    canonical: 'https://iodye.com/tools/word-counter/',
-  },
-  openGraph: {
-    title: 'Word Counter — Real-Time Text Analyzer | iodye',
-    description:
-      'Analyze words, characters, sentences, paragraphs, and reading time in real-time. Private, on-device processing.',
-    url: 'https://iodye.com/tools/word-counter/',
-    siteName: 'iodye',
-    type: 'website',
-  },
-};
+});
 
 export default function WordCounterPage() {
   const tool = getToolById('word-counter');
+  const faqs = TOOL_FAQS['word-counter'] || [];
 
   return (
     <div className="min-h-screen py-10 px-4 sm:px-6 lg:px-8">
+      {tool && <JsonLd data={buildToolJsonLd(tool, faqs)} />}
       <div className="max-w-5xl mx-auto space-y-8">
         {/* Breadcrumb & Navigation */}
         <div className="flex items-center justify-between">
@@ -106,6 +104,8 @@ export default function WordCounterPage() {
             </p>
           </div>
         </div>
+
+        <ToolFaqSection toolName={tool?.name || 'Word Counter'} faqs={faqs} />
       </div>
     </div>
   );

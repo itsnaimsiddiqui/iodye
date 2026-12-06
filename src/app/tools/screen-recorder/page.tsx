@@ -3,11 +3,18 @@ import Link from 'next/link';
 import { ArrowLeft, Video, CheckCircle2 } from 'lucide-react';
 import { ScreenRecorder } from '@/components/tools/ScreenRecorder';
 import { getToolById } from '@/lib/registry';
+import { createToolMetadata, TOOL_FAQS, buildToolJsonLd } from '@/lib/seo';
+import { JsonLd } from '@/components/seo/JsonLd';
+import { ToolFaqSection } from '@/components/seo/ToolFaqSection';
 
-export const metadata: Metadata = {
-  title: 'Screen Recorder — Free Browser Screen & Audio Recorder Without Watermarks | iodye',
+export const metadata: Metadata = createToolMetadata({
+  pageTitle: 'Screen Recorder — Record Screen & Audio Without Watermarks',
   description:
     'Free, private online screen recorder. Capture your entire screen, application window, or browser tab in 1080p or 4K with system and microphone audio directly in your browser.',
+  ogTitle: 'Screen Recorder — Record Screen & Audio Privately | iodye',
+  ogDescription:
+    'Capture your screen, window, or browser tab with system and microphone audio directly on your device with zero watermarks or uploads.',
+  route: '/tools/screen-recorder',
   keywords: [
     'screen recorder',
     'online screen recorder',
@@ -18,24 +25,15 @@ export const metadata: Metadata = {
     'screencast tool',
     'private screen recorder',
   ],
-  alternates: {
-    canonical: 'https://iodye.com/tools/screen-recorder/',
-  },
-  openGraph: {
-    title: 'Screen Recorder — Record Screen & Audio Privately | iodye',
-    description:
-      'Capture your screen, window, or browser tab with system and microphone audio directly on your device with zero watermarks or uploads.',
-    url: 'https://iodye.com/tools/screen-recorder/',
-    siteName: 'iodye',
-    type: 'website',
-  },
-};
+});
 
 export default function ScreenRecorderPage() {
   const tool = getToolById('screen-recorder');
+  const faqs = TOOL_FAQS['screen-recorder'] || [];
 
   return (
     <div className="min-h-screen py-10 px-4 sm:px-6 lg:px-8">
+      {tool && <JsonLd data={buildToolJsonLd(tool, faqs)} />}
       <div className="max-w-5xl mx-auto space-y-8">
         {/* Breadcrumb & Navigation */}
         <div className="flex items-center justify-between">
@@ -107,6 +105,8 @@ export default function ScreenRecorderPage() {
             </p>
           </div>
         </div>
+
+        <ToolFaqSection toolName={tool?.name || 'Screen Recorder'} faqs={faqs} />
       </div>
     </div>
   );

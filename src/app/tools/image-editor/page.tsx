@@ -3,11 +3,18 @@ import Link from 'next/link';
 import { ArrowLeft, Crop, CheckCircle2 } from 'lucide-react';
 import { ImageEditor } from '@/components/tools/ImageEditor';
 import { getToolById } from '@/lib/registry';
+import { createToolMetadata, TOOL_FAQS, buildToolJsonLd } from '@/lib/seo';
+import { JsonLd } from '@/components/seo/JsonLd';
+import { ToolFaqSection } from '@/components/seo/ToolFaqSection';
 
-export const metadata: Metadata = {
-  title: 'Image Editor — Free Crop, Rotate, Adjust & Compress to Target File Size | iodye',
+export const metadata: Metadata = createToolMetadata({
+  pageTitle: 'Image Editor — Crop, Resize & Compress to Target Size',
   description:
     'Free, private online image editor. Crop with aspect ratios, rotate, adjust tone, convert formats (JPEG, PNG, WebP), and compress to target file sizes like 50KB or 1MB on your device.',
+  ogTitle: 'Image Editor — Crop, Rotate & Compress to Target File Size | iodye',
+  ogDescription:
+    'Fast, private image editor. Crop with preset ratios, rotate, adjust colors, and compress to target file sizes directly on your device.',
+  route: '/tools/image-editor',
   keywords: [
     'image editor',
     'photo cropper',
@@ -19,24 +26,15 @@ export const metadata: Metadata = {
     'private photo editor',
     'target file size image compressor',
   ],
-  alternates: {
-    canonical: 'https://iodye.com/tools/image-editor/',
-  },
-  openGraph: {
-    title: 'Image Editor — Crop, Rotate & Compress to Target File Size | iodye',
-    description:
-      'Fast, private image editor. Crop with preset ratios, rotate, adjust colors, and compress to target file sizes directly on your device.',
-    url: 'https://iodye.com/tools/image-editor/',
-    siteName: 'iodye',
-    type: 'website',
-  },
-};
+});
 
 export default function ImageEditorPage() {
   const tool = getToolById('image-editor');
+  const faqs = TOOL_FAQS['image-editor'] || [];
 
   return (
     <div className="min-h-screen py-10 px-4 sm:px-6 lg:px-8">
+      {tool && <JsonLd data={buildToolJsonLd(tool, faqs)} />}
       <div className="max-w-5xl mx-auto space-y-8">
         {/* Breadcrumb & Navigation */}
         <div className="flex items-center justify-between">
@@ -108,6 +106,8 @@ export default function ImageEditorPage() {
             </p>
           </div>
         </div>
+
+        <ToolFaqSection toolName={tool?.name || 'Image Editor'} faqs={faqs} />
       </div>
     </div>
   );

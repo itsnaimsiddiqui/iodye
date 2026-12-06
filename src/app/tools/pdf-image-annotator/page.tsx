@@ -3,11 +3,18 @@ import Link from 'next/link';
 import { ArrowLeft, PenTool, CheckCircle2 } from 'lucide-react';
 import { PdfImageAnnotator } from '@/components/tools/PdfImageAnnotator';
 import { getToolById } from '@/lib/registry';
+import { createToolMetadata, TOOL_FAQS, buildToolJsonLd } from '@/lib/seo';
+import { JsonLd } from '@/components/seo/JsonLd';
+import { ToolFaqSection } from '@/components/seo/ToolFaqSection';
 
-export const metadata: Metadata = {
-  title: 'Annotate & Markup — Edit PDF & Pictures with Shapes, Callouts & Image Overlays | iodye',
+export const metadata: Metadata = createToolMetadata({
+  pageTitle: 'Annotate & Markup — Edit PDF & Pictures with Shapes & Overlays',
   description:
     'Free, private online PDF & image annotation studio. Draw arrows, rectangles, circles, step callouts, text notes, highlighter, blur sensitive info, or overlay another picture and mark across both — all on your device.',
+  ogTitle: 'Annotate & Markup — Visual Feedback Studio for PDF & Pictures | iodye',
+  ogDescription:
+    'Open multi-page PDFs or images, place overlay pictures on top, add arrows, boxes, numbered step callouts, text, and blur redactions — 100% locally in your browser.',
+  route: '/tools/pdf-image-annotator',
   keywords: [
     'pdf annotator',
     'image annotator',
@@ -18,24 +25,15 @@ export const metadata: Metadata = {
     'add arrows to pdf',
     'blur screenshot online',
   ],
-  alternates: {
-    canonical: 'https://iodye.com/tools/pdf-image-annotator/',
-  },
-  openGraph: {
-    title: 'Annotate & Markup — Visual Feedback Studio for PDF & Pictures | iodye',
-    description:
-      'Open multi-page PDFs or images, place overlay pictures on top, add arrows, boxes, numbered step callouts, text, and blur redactions — 100% locally in your browser.',
-    url: 'https://iodye.com/tools/pdf-image-annotator/',
-    siteName: 'iodye',
-    type: 'website',
-  },
-};
+});
 
 export default function PdfImageAnnotatorPage() {
   const tool = getToolById('pdf-image-annotator');
+  const faqs = TOOL_FAQS['pdf-image-annotator'] || [];
 
   return (
     <div className="min-h-screen py-8 px-4 sm:px-6 lg:px-8">
+      {tool && <JsonLd data={buildToolJsonLd(tool, faqs)} />}
       <div className="max-w-7xl mx-auto space-y-6">
         {/* Breadcrumb & Navigation */}
         <div className="flex items-center justify-between">
@@ -107,6 +105,8 @@ export default function PdfImageAnnotatorPage() {
             </p>
           </div>
         </div>
+
+        <ToolFaqSection toolName={tool?.name || 'Annotate & Markup'} faqs={faqs} />
       </div>
     </div>
   );

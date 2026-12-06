@@ -3,11 +3,18 @@ import Link from 'next/link';
 import { ArrowLeft, ArrowLeftRight, CheckCircle2 } from 'lucide-react';
 import { FileConverter } from '@/components/tools/FileConverter';
 import { getToolById } from '@/lib/registry';
+import { createToolMetadata, TOOL_FAQS, buildToolJsonLd } from '@/lib/seo';
+import { JsonLd } from '@/components/seo/JsonLd';
+import { ToolFaqSection } from '@/components/seo/ToolFaqSection';
 
-export const metadata: Metadata = {
-  title: 'File Converter — Word, PDF, PPTX, Excel, JSON, CSV & Image Converter | iodye',
+export const metadata: Metadata = createToolMetadata({
+  pageTitle: 'File Converter — Word, PDF, PPTX, Excel & Images',
   description:
     'Free, private file and document converter. Safely convert Word (.docx) to PDF, PDF to Word (.docx) or PNG/TXT, PowerPoint (.pptx) to PDF, Excel (.xlsx) to CSV/JSON, and data formats directly on your device.',
+  ogTitle: 'File Converter — Word, PDF, PPTX, Excel & Data Conversion | iodye',
+  ogDescription:
+    'Convert Word (.docx), PDF, PowerPoint (.pptx), Excel (.xlsx), JSON, CSV, YAML, XML, Markdown, HTML, TXT, and images directly on your device.',
+  route: '/tools/file-converter',
   keywords: [
     'file converter',
     'doc to pdf',
@@ -22,24 +29,15 @@ export const metadata: Metadata = {
     'image to pdf',
     'private file converter',
   ],
-  alternates: {
-    canonical: 'https://iodye.com/tools/file-converter/',
-  },
-  openGraph: {
-    title: 'File Converter — Word, PDF, PPTX, Excel & Data Conversion | iodye',
-    description:
-      'Convert Word (.docx), PDF, PowerPoint (.pptx), Excel (.xlsx), JSON, CSV, YAML, XML, Markdown, HTML, TXT, and images directly on your device.',
-    url: 'https://iodye.com/tools/file-converter/',
-    siteName: 'iodye',
-    type: 'website',
-  },
-};
+});
 
 export default function FileConverterPage() {
   const tool = getToolById('file-converter');
+  const faqs = TOOL_FAQS['file-converter'] || [];
 
   return (
     <div className="min-h-screen py-10 px-4 sm:px-6 lg:px-8">
+      {tool && <JsonLd data={buildToolJsonLd(tool, faqs)} />}
       <div className="max-w-5xl mx-auto space-y-8">
         {/* Breadcrumb & Navigation */}
         <div className="flex items-center justify-between">
@@ -114,6 +112,8 @@ export default function FileConverterPage() {
             </p>
           </div>
         </div>
+
+        <ToolFaqSection toolName={tool?.name || 'File Converter'} faqs={faqs} />
       </div>
     </div>
   );

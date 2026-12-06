@@ -3,11 +3,18 @@ import Link from 'next/link';
 import { ArrowLeft, Shapes, CheckCircle2 } from 'lucide-react';
 import { FaviconGenerator } from '@/components/tools/FaviconGenerator';
 import { getToolById } from '@/lib/registry';
+import { createToolMetadata, TOOL_FAQS, buildToolJsonLd } from '@/lib/seo';
+import { JsonLd } from '@/components/seo/JsonLd';
+import { ToolFaqSection } from '@/components/seo/ToolFaqSection';
 
-export const metadata: Metadata = {
-  title: 'Favicon Generator — Multi-Size ICO, PNG, Apple Touch & Web Manifest | iodye',
+export const metadata: Metadata = createToolMetadata({
+  pageTitle: 'Favicon Generator — Multi-Size ICO, PNG & Web Manifest',
   description:
     'Free, private online favicon generator. Create multi-resolution favicon.ico, Apple Touch icons, Android Chrome PNGs, SVG, and site.webmanifest from any image, text monogram, or emoji.',
+  ogTitle: 'Favicon Generator — ICO, PNG & PWA Icons in Seconds | iodye',
+  ogDescription:
+    'Generate a complete website favicon package (favicon.ico, PNG sizes 16–512px, SVG, and site.webmanifest) privately in your browser.',
+  route: '/tools/favicon-generator',
   keywords: [
     'favicon generator',
     'create favicon.ico',
@@ -18,24 +25,15 @@ export const metadata: Metadata = {
     'site.webmanifest generator',
     'website icon generator',
   ],
-  alternates: {
-    canonical: 'https://iodye.com/tools/favicon-generator/',
-  },
-  openGraph: {
-    title: 'Favicon Generator — ICO, PNG & PWA Icons in Seconds | iodye',
-    description:
-      'Generate a complete website favicon package (favicon.ico, PNG sizes 16–512px, SVG, and site.webmanifest) privately in your browser.',
-    url: 'https://iodye.com/tools/favicon-generator/',
-    siteName: 'iodye',
-    type: 'website',
-  },
-};
+});
 
 export default function FaviconGeneratorPage() {
   const tool = getToolById('favicon-generator');
+  const faqs = TOOL_FAQS['favicon-generator'] || [];
 
   return (
     <div className="min-h-screen py-10 px-4 sm:px-6 lg:px-8">
+      {tool && <JsonLd data={buildToolJsonLd(tool, faqs)} />}
       <div className="max-w-5xl mx-auto space-y-8">
         {/* Breadcrumb & Navigation */}
         <div className="flex items-center justify-between">
@@ -108,6 +106,8 @@ export default function FaviconGeneratorPage() {
             </p>
           </div>
         </div>
+
+        <ToolFaqSection toolName={tool?.name || 'Favicon Generator'} faqs={faqs} />
       </div>
     </div>
   );

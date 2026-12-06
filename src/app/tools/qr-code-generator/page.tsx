@@ -3,11 +3,18 @@ import Link from 'next/link';
 import { ArrowLeft, QrCode as QrIcon, CheckCircle2 } from 'lucide-react';
 import { QrCodeGenerator } from '@/components/tools/QrCodeGenerator';
 import { getToolById } from '@/lib/registry';
+import { createToolMetadata, TOOL_FAQS, buildToolJsonLd } from '@/lib/seo';
+import { JsonLd } from '@/components/seo/JsonLd';
+import { ToolFaqSection } from '@/components/seo/ToolFaqSection';
 
-export const metadata: Metadata = {
-  title: 'QR Code Generator — Free Custom QR Codes with Instant Download | iodye',
+export const metadata: Metadata = createToolMetadata({
+  pageTitle: 'QR Code Generator — Custom PNG & Vector SVG QR Codes',
   description:
     'Generate high-resolution PNG and SVG QR codes for URLs, Wi-Fi networks, emails, and phone numbers. Private and secure with zero tracking.',
+  ogTitle: 'QR Code Generator — High-Res PNG & Vector SVG | iodye',
+  ogDescription:
+    'Fast, customizable QR code generator with live preview and instant download. Private and secure.',
+  route: '/tools/qr-code-generator',
   keywords: [
     'qr code generator',
     'free qr code',
@@ -17,24 +24,15 @@ export const metadata: Metadata = {
     'private qr generator',
     'download qr code png',
   ],
-  alternates: {
-    canonical: 'https://iodye.com/tools/qr-code-generator/',
-  },
-  openGraph: {
-    title: 'QR Code Generator — High-Res PNG & Vector SVG | iodye',
-    description:
-      'Fast, customizable QR code generator with live preview and instant download. Private and secure.',
-    url: 'https://iodye.com/tools/qr-code-generator/',
-    siteName: 'iodye',
-    type: 'website',
-  },
-};
+});
 
 export default function QrCodeGeneratorPage() {
   const tool = getToolById('qr-code-generator');
+  const faqs = TOOL_FAQS['qr-code-generator'] || [];
 
   return (
     <div className="min-h-screen py-10 px-4 sm:px-6 lg:px-8">
+      {tool && <JsonLd data={buildToolJsonLd(tool, faqs)} />}
       <div className="max-w-5xl mx-auto space-y-8">
         {/* Breadcrumb & Navigation */}
         <div className="flex items-center justify-between">
@@ -101,6 +99,8 @@ export default function QrCodeGeneratorPage() {
             </p>
           </div>
         </div>
+
+        <ToolFaqSection toolName={tool?.name || 'QR Code Generator'} faqs={faqs} />
       </div>
     </div>
   );

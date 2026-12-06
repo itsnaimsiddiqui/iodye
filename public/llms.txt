@@ -1,0 +1,17 @@
+# iodye — Privacy-First Browser Software Tools
+
+> iodye (https://iodye.com) provides instant, zero-upload software utilities that execute 100% locally in the user's browser using WebAssembly, HTML5 Canvas, PDF.js, and MediaRecorder APIs.
+
+## Core Principles
+- Privacy-first by architecture: documents, images, and recordings never leave the user's device.
+- No sign-up, no watermarks, no usage limits.
+- Chat-first discovery at https://iodye.com/ and full directory at https://iodye.com/tools/.
+
+## Available Tools
+- **Annotate & Markup Studio** (https://iodye.com/tools/pdf-image-annotator/): Mark up multi-page PDFs and images with arrows, boxes, numbered step callouts, highlights, blur/pixelate redactions, and overlaid pictures; export as PDF or PNG.
+- **File Converter** (https://iodye.com/tools/file-converter/): Lossless client-side conversion between DOCX, PDF, PPTX, XLSX, JSON, CSV, TSV, YAML, XML, Markdown, HTML, TXT, and images.
+- **Image Editor** (https://iodye.com/tools/image-editor/): Crop, rotate, color-enhance, convert PNG/JPG/WebP, and compress images to exact target sizes such as 50KB or 1MB.
+- **Screen Recorder** (https://iodye.com/tools/screen-recorder/): Record screen, application window, or browser tab in 1080p/4K with system audio and microphone, zero watermarks.
+- **Favicon Generator** (https://iodye.com/tools/favicon-generator/): Build multi-resolution favicon.ico (16/32/48px), Apple Touch icon, PWA PNGs, SVG, and site.webmanifest from any image, monogram, or emoji.
+- **QR Code Generator** (https://iodye.com/tools/qr-code-generator/): Generate customizable high-resolution PNG and vector SVG QR codes for URLs, Wi-Fi, email, and text.
+- **Word Counter** (https://iodye.com/tools/word-counter/): Real-time word, character, sentence, paragraph, reading time, and keyword density analyzer.
