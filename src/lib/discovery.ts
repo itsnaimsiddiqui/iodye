@@ -331,6 +331,18 @@ export function scoreTool(query: string, tool: Tool): MatchResult {
       score += 65;
       matchedTerms.add('annotate & markup PDF/image');
     }
+  } else if (tool.id === 'typing-test') {
+    if (
+      tokens.includes('wpm') ||
+      tokens.includes('typing') ||
+      tokens.includes('typewriter') ||
+      tokens.includes('monkeytype') ||
+      ((tokens.includes('type') || tokens.includes('keyboard')) &&
+        (tokens.includes('speed') || tokens.includes('test') || tokens.includes('practice') || tokens.includes('fast')))
+    ) {
+      score += 65;
+      matchedTerms.add('typing speed & WPM test');
+    }
   }
 
   return {
@@ -467,6 +479,9 @@ const TOOL_REQUEST_HINT_WORDS = new Set([
   'highlight',
   'redact',
   'blur',
+  'typing',
+  'wpm',
+  'keyboard',
 ]);
 
 /**
@@ -651,6 +666,8 @@ export function discoverTools(query: string): DiscoveryResponse {
       replyText = `${prefix}Try our **Favicon Generator** to create multi-size \`favicon.ico\`, Apple Touch icons, \`site.webmanifest\`, and a ready-to-use ZIP package on your device.`;
     } else if (topMatch.tool.id === 'pdf-image-annotator') {
       replyText = `${prefix}Try **Annotate & Markup** to open PDFs or pictures, place overlay images, draw arrows/shapes/step callouts, blur sensitive details, and export cleanly on your device.`;
+    } else if (topMatch.tool.id === 'typing-test') {
+      replyText = `${prefix}Try our **Typing Speed Test** to measure your WPM, accuracy, speed consistency chart, and weakest keys with words, quotes, code snippets, or custom text.`;
     }
 
     return {
@@ -678,7 +695,7 @@ export function discoverTools(query: string): DiscoveryResponse {
   const subject = extractRequestedSubject(trimmed);
   return {
     type: 'no_match',
-    replyText: `I don't currently have a tool for "${subject}" — right now I can help with **Word Counter**, **QR Code Generator**, **Image Editor**, **File Converter**, **Screen Recorder**, **Favicon Generator**, and **Annotate & Markup**.\n\nWe're constantly adding new privacy-first tools based on what you need. You can request this tool below, or try one of our current tools:`,
+    replyText: `I don't currently have a tool for "${subject}" — right now I can help with **Word Counter**, **QR Code Generator**, **Image Editor**, **File Converter**, **Screen Recorder**, **Favicon Generator**, **Annotate & Markup**, and **Typing Speed Test**.\n\nWe're constantly adding new privacy-first tools based on what you need. You can request this tool below, or try one of our current tools:`,
     matchedTools: availableTools,
     requestedSubject: subject,
     confidence: topMatch ? topMatch.score : 0,

@@ -3,9 +3,9 @@ import { discoverTools, scoreTool, extractRequestedSubject } from '../discovery'
 import { getAllTools, getAvailableTools, getToolById, getToolByRoute } from '../registry';
 
 describe('Tool Registry', () => {
-  it('contains available tools including pdf-image-annotator', () => {
+  it('contains available tools including typing-test', () => {
     const available = getAvailableTools();
-    expect(available).toHaveLength(7);
+    expect(available).toHaveLength(8);
     expect(available.map((t) => t.id)).toEqual([
       'word-counter',
       'qr-code-generator',
@@ -14,6 +14,7 @@ describe('Tool Registry', () => {
       'screen-recorder',
       'favicon-generator',
       'pdf-image-annotator',
+      'typing-test',
     ]);
   });
 
@@ -46,6 +47,10 @@ describe('Tool Registry', () => {
     const annotator = getToolById('pdf-image-annotator');
     expect(annotator).toBeDefined();
     expect(annotator?.name).toBe('Annotate & Markup');
+
+    const typingTest = getToolById('typing-test');
+    expect(typingTest).toBeDefined();
+    expect(typingTest?.name).toBe('Typing Speed Test');
   });
 
   it('retrieves tools by route', () => {
@@ -69,6 +74,9 @@ describe('Tool Registry', () => {
 
     const annotatorTool = getToolByRoute('/tools/pdf-image-annotator');
     expect(annotatorTool?.id).toBe('pdf-image-annotator');
+
+    const typingTool = getToolByRoute('/tools/typing-test');
+    expect(typingTool?.id).toBe('typing-test');
   });
 });
 
@@ -193,6 +201,21 @@ describe('Discovery Engine', () => {
     }
   });
 
+  it('matches Typing Speed Test queries and synonyms', () => {
+    const queries = [
+      'check my typing speed wpm',
+      'online typing test practice',
+      'keyboard speed test accuracy',
+      'monkeytype wpm test',
+    ];
+
+    for (const q of queries) {
+      const res = discoverTools(q);
+      expect(res.type).toBe('match');
+      expect(res.topMatch?.id).toBe('typing-test');
+    }
+  });
+
   it('handles typos with fuzzy matching', () => {
     const res1 = discoverTools('wordcoutn my document');
     expect(res1.type).toBe('match');
@@ -211,7 +234,7 @@ describe('Discovery Engine', () => {
       expect(res.type).toBe('conversation');
       expect(res.intent).toBe('greeting');
       expect(res.replyText.toLowerCase()).toContain('what tool');
-      expect(res.matchedTools).toHaveLength(7);
+      expect(res.matchedTools).toHaveLength(8);
     }
   });
 
@@ -222,7 +245,7 @@ describe('Discovery Engine', () => {
       const res = discoverTools(q);
       expect(res.type).toBe('conversation');
       expect(res.intent).toBe('smalltalk');
-      expect(res.matchedTools).toHaveLength(7);
+      expect(res.matchedTools).toHaveLength(8);
     }
   });
 
@@ -233,7 +256,7 @@ describe('Discovery Engine', () => {
       const res = discoverTools(q);
       expect(res.type).toBe('conversation');
       expect(res.intent).toBe('identity_help');
-      expect(res.matchedTools).toHaveLength(7);
+      expect(res.matchedTools).toHaveLength(8);
     }
   });
 
@@ -256,7 +279,7 @@ describe('Discovery Engine', () => {
       const res = discoverTools(c);
       expect(res.type).toBe('conversation');
       expect(res.intent).toBe('chitchat');
-      expect(res.matchedTools).toHaveLength(7);
+      expect(res.matchedTools).toHaveLength(8);
     }
   });
 
@@ -272,7 +295,7 @@ describe('Discovery Engine', () => {
     expect(res1.type).toBe('no_match');
     expect(res1.requestedSubject).toBe('mp3 conveter');
     expect(res1.replyText).toContain('I don\'t currently have a tool for "mp3 conveter"');
-    expect(res1.matchedTools).toHaveLength(7);
+    expect(res1.matchedTools).toHaveLength(8);
 
     const res2 = discoverTools('I want to convert video to mp3');
     expect(res2.type).toBe('no_match');

@@ -15,3 +15,4 @@
 - **Favicon Generator** (https://iodye.com/tools/favicon-generator/): Build multi-resolution favicon.ico (16/32/48px), Apple Touch icon, PWA PNGs, SVG, and site.webmanifest from any image, monogram, or emoji.
 - **QR Code Generator** (https://iodye.com/tools/qr-code-generator/): Generate customizable high-resolution PNG and vector SVG QR codes for URLs, Wi-Fi, email, and text.
 - **Word Counter** (https://iodye.com/tools/word-counter/): Real-time word, character, sentence, paragraph, reading time, and keyword density analyzer.
+- **Typing Speed Test** (https://iodye.com/tools/typing-test/): Real-time WPM, keystroke accuracy, speed timeline chart, code/quote practice, and weak-key analysis.

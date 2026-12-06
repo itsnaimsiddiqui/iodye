@@ -114,6 +114,18 @@ export const TOOL_FAQS: Record<string, ToolFaqItem[]> = {
         'Yes. Use the Blur / Redact tool to pixelate or black out sensitive information, navigate across PDF pages, and export every page cleanly as a multi-page PDF, PNG, or copy to clipboard.',
     },
   ],
+  'typing-test': [
+    {
+      question: 'How is typing speed (WPM) calculated accurately?',
+      answer:
+        'iodye uses the standard 5-characters-per-word formula: Net WPM = (Correct Characters / 5) / Minutes. Mistyped characters reduce Net WPM while Raw WPM tracks your total typing pace.',
+    },
+    {
+      question: 'Can I practice coding snippets or paste my own custom text?',
+      answer:
+        'Yes. Switch between Common Words, Quotes, Code Snippets (TypeScript, Python, JavaScript), or paste any custom text to test real-world speed and identify your weakest keys.',
+    },
+  ],
 };
 
 /**

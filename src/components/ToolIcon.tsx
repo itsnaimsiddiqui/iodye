@@ -11,6 +11,7 @@ import {
   Video,
   Shapes,
   PenTool,
+  Keyboard,
   Sparkles,
 } from 'lucide-react';
 import { Tool } from '@/types/tool';
@@ -41,6 +42,8 @@ export function ToolIcon({ icon, className = 'w-4 h-4' }: ToolIconProps) {
       return <Shapes className={className} />;
     case 'PenTool':
       return <PenTool className={className} />;
+    case 'Keyboard':
+      return <Keyboard className={className} />;
     case 'Wrench':
       return <Wrench className={className} />;
     default:
