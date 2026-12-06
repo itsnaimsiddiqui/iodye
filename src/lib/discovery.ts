@@ -215,12 +215,6 @@ export function scoreTool(query: string, tool: Tool): MatchResult {
       'music',
       'song',
       'voice',
-      'docx',
-      'doc',
-      'xlsx',
-      'xls',
-      'pptx',
-      'ppt',
       'epub',
       'mobi',
       'zip',
@@ -243,6 +237,14 @@ export function scoreTool(query: string, tool: Tool): MatchResult {
     }
 
     const supportedDataFormats = [
+      'docx',
+      'doc',
+      'pptx',
+      'ppt',
+      'powerpoint',
+      'xlsx',
+      'xls',
+      'excel',
       'json',
       'csv',
       'tsv',
@@ -605,7 +607,7 @@ export function discoverTools(query: string): DiscoveryResponse {
     } else if (topMatch.tool.id === 'image-editor') {
       replyText = `${prefix}Try our **Image Editor** to crop, rotate, enhance, and optimize file size to 50KB, 1MB, or custom dimensions directly on your device.`;
     } else if (topMatch.tool.id === 'file-converter') {
-      replyText = `${prefix}Try our **File Converter** to safely convert JSON, CSV, TSV, YAML, XML, Markdown, HTML, TXT, and images to PDF/PNG/WebP on your device without losing data.`;
+      replyText = `${prefix}Try our **File Converter** to safely convert Word (.docx), PDF, PowerPoint (.pptx), Excel (.xlsx), JSON, CSV, YAML, XML, Markdown, and images on your device without losing data.`;
     } else if (topMatch.tool.id === 'screen-recorder') {
       replyText = `${prefix}Try our **Screen Recorder** to capture your screen, app window, or browser tab with audio right in your browser — with zero watermarks.`;
     } else if (topMatch.tool.id === 'favicon-generator') {

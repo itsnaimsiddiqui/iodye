@@ -122,6 +122,10 @@ describe('Discovery Engine', () => {
   it('matches File Converter queries and synonyms', () => {
     const queries = [
       'Convert CSV to JSON without losing data',
+      'convert docx to pdf',
+      'pdf to word converter',
+      'pptx to pdf',
+      'excel xlsx to csv',
       'turn yaml into json',
       'convert markdown to html',
       'png to pdf lossless converter',

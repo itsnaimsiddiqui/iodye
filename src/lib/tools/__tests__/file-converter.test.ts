@@ -10,7 +10,11 @@ import {
 
 describe('Lossless File Converter Core Logic', () => {
   describe('Format Detection', () => {
-    it('detects common data, document, and image file formats', () => {
+    it('detects common data, document, office, PDF, and image file formats', () => {
+      expect(detectFormatFromFile('report.pdf')).toBe('pdf');
+      expect(detectFormatFromFile('proposal.docx')).toBe('docx');
+      expect(detectFormatFromFile('deck.pptx')).toBe('pptx');
+      expect(detectFormatFromFile('budget.xlsx')).toBe('xlsx');
       expect(detectFormatFromFile('users.json')).toBe('json');
       expect(detectFormatFromFile('report.csv')).toBe('csv');
       expect(detectFormatFromFile('table.tsv')).toBe('tsv');
@@ -40,6 +44,10 @@ describe('Lossless File Converter Core Logic', () => {
       expect(getCompatibleTargets('json')).toContain('yaml');
       expect(getCompatibleTargets('json')).not.toContain('json');
       expect(getCompatibleTargets('png')).toEqual(['png', 'webp', 'jpg', 'pdf']);
+      expect(getCompatibleTargets('docx')).toContain('pdf');
+      expect(getCompatibleTargets('pdf')).toContain('docx');
+      expect(getCompatibleTargets('pptx')).toContain('pdf');
+      expect(getCompatibleTargets('xlsx')).toContain('csv');
     });
   });
 

@@ -21,6 +21,7 @@ import {
   TargetFormat,
   DataFormat,
   ImageTargetFormat,
+  OfficeBinaryFormat,
   FORMAT_CATALOG,
   SUPPORTED_CONVERTER_EXTENSIONS,
   MAX_CONVERTER_FILE_SIZE_BYTES,
@@ -29,9 +30,16 @@ import {
   detectFormatFromText,
   getCompatibleTargets,
   isImageFormat,
+  isOfficeBinaryFormat,
   convertTextData,
   convertImageElement,
 } from '@/lib/tools/file-converter';
+import {
+  BinaryConversionOutput,
+  convertDocumentFile,
+  convertTextDataToBinaryDocument,
+  isOle2BinaryHeader,
+} from '@/lib/tools/office-converter';
 import { formatFileSize } from '@/lib/tools/image-editor';
 import { useDonate } from '@/components/support/DonateContext';
 
@@ -55,7 +63,7 @@ const SAMPLE_DATA = `[
 export function FileConverter() {
   const { triggerActionDonatePrompt } = useDonate();
 
-  const [mode, setMode] = useState<'empty' | 'text' | 'image'>('empty');
+  const [mode, setMode] = useState<'empty' | 'text' | 'image' | 'document'>('empty');
   const [fileName, setFileName] = useState<string>('converted-data');
   const [sourceSizeBytes, setSourceSizeBytes] = useState<number>(0);
 
@@ -67,9 +75,11 @@ export function FileConverter() {
   const [inputText, setInputText] = useState<string>('');
   const [outputText, setOutputText] = useState<string>('');
 
-  // Image / Binary state
+  // Image / Document Binary state
   const [sourceImageEl, setSourceImageEl] = useState<HTMLImageElement | null>(null);
   const [sourcePreviewUrl, setSourcePreviewUrl] = useState<string | null>(null);
+  const [sourceDocBytes, setSourceDocBytes] = useState<Uint8Array | null>(null);
+  const [binaryOutput, setBinaryOutput] = useState<BinaryConversionOutput | null>(null);
   const [convertedBlob, setConvertedBlob] = useState<Blob | null>(null);
   const [convertedBlobUrl, setConvertedBlobUrl] = useState<string | null>(null);
 
@@ -117,7 +127,7 @@ export function FileConverter() {
     const detected = detectFormatFromFile(file.name, file.type);
     if (!detected) {
       setErrorMsg(
-        `Unsupported format for "${file.name}". To guarantee zero data corruption, this tool converts JSON, CSV, TSV, YAML, XML, Markdown, HTML, TXT, and standard images (PNG, JPEG, WebP, SVG, GIF, BMP, AVIF).`
+        `Unsupported format for "${file.name}". Supports PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx), JSON, CSV, TSV, YAML, XML, Markdown, HTML, TXT, and images (PNG, JPEG, WebP, SVG, GIF, BMP, AVIF).`
       );
       return;
     }
@@ -138,7 +148,37 @@ export function FileConverter() {
     if (detected === 'png') setTargetFormat('pdf');
     else setTargetFormat(targets[0]);
 
-    if (isImageFormat(detected)) {
+    if (isOfficeBinaryFormat(detected)) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const buffer = e.target?.result as ArrayBuffer | null;
+        if (!buffer) {
+          setErrorMsg('Failed to read the selected document.');
+          return;
+        }
+        const bytes = new Uint8Array(buffer);
+        if (detected !== 'pdf' && isOle2BinaryHeader(bytes)) {
+          setErrorMsg(
+            `Legacy 97-2003 binary "${file.name}" cannot be converted safely in browser-only mode without formatting loss. Please open it in Microsoft Office / Google Workspace and save as .docx, .pptx, or .xlsx.`
+          );
+          return;
+        }
+        setSourceDocBytes(bytes);
+        setSourceImageEl(null);
+        setInputText('');
+        setOutputText('');
+        setBinaryOutput(null);
+        setSourcePreviewUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return null;
+        });
+        setMode('document');
+      };
+      reader.onerror = () => {
+        setErrorMsg('Failed to read the selected document.');
+      };
+      reader.readAsArrayBuffer(file);
+    } else if (isImageFormat(detected)) {
       const url = URL.createObjectURL(file);
       const img = new Image();
       img.onload = () => {
@@ -147,6 +187,8 @@ export function FileConverter() {
           return url;
         });
         setSourceImageEl(img);
+        setSourceDocBytes(null);
+        setBinaryOutput(null);
         setInputText('');
         setOutputText('');
         setMode('image');
@@ -162,6 +204,8 @@ export function FileConverter() {
         const text = (e.target?.result as string) || '';
         setInputText(text);
         setSourceImageEl(null);
+        setSourceDocBytes(null);
+        setBinaryOutput(null);
         setSourcePreviewUrl((prev) => {
           if (prev) URL.revokeObjectURL(prev);
           return null;
@@ -175,24 +219,68 @@ export function FileConverter() {
     }
   }, []);
 
-  // Perform live text/data conversion
+  // Perform live text/data conversion (including text -> PDF / DOCX!)
   useEffect(() => {
     if (
       mode !== 'text' ||
       isImageFormat(sourceFormat) ||
-      ['png', 'jpg', 'webp', 'pdf'].includes(targetFormat)
+      isOfficeBinaryFormat(sourceFormat) ||
+      ['png', 'jpg', 'webp'].includes(targetFormat)
     ) {
       return;
     }
 
     if (!inputText.trim()) {
       setOutputText('');
+      setBinaryOutput(null);
       setIntegrity(null);
       setErrorMsg(null);
       return;
     }
 
+    if (targetFormat === 'pdf' || targetFormat === 'docx') {
+      let active = true;
+      setIsConverting(true);
+      setErrorMsg(null);
+
+      convertTextDataToBinaryDocument(
+        inputText,
+        sourceFormat as DataFormat,
+        targetFormat,
+        fileName
+      )
+        .then((res) => {
+          if (!active) {
+            URL.revokeObjectURL(res.dataUrl);
+            return;
+          }
+          setOutputText('');
+          setBinaryOutput(res);
+          setConvertedBlob(res.blob);
+          setConvertedBlobUrl((prev) => {
+            if (prev) URL.revokeObjectURL(prev);
+            return res.dataUrl;
+          });
+          setIntegrity(res.integrity);
+        })
+        .catch((err) => {
+          if (active) {
+            setBinaryOutput(null);
+            setIntegrity(null);
+            setErrorMsg(err instanceof Error ? err.message : 'Conversion failed.');
+          }
+        })
+        .finally(() => {
+          if (active) setIsConverting(false);
+        });
+
+      return () => {
+        active = false;
+      };
+    }
+
     try {
+      setBinaryOutput(null);
       const res = convertTextData(
         inputText,
         sourceFormat as DataFormat,
@@ -206,7 +294,46 @@ export function FileConverter() {
       setIntegrity(null);
       setErrorMsg(err instanceof Error ? err.message : 'Conversion failed.');
     }
-  }, [mode, inputText, sourceFormat, targetFormat]);
+  }, [mode, inputText, sourceFormat, targetFormat, fileName]);
+
+  // Perform live Office / PDF document conversion
+  useEffect(() => {
+    if (mode !== 'document' || !sourceDocBytes || !isOfficeBinaryFormat(sourceFormat)) return;
+
+    let active = true;
+    setIsConverting(true);
+    setErrorMsg(null);
+
+    convertDocumentFile(sourceDocBytes, sourceFormat as OfficeBinaryFormat, targetFormat, fileName)
+      .then((res) => {
+        if (!active) {
+          URL.revokeObjectURL(res.dataUrl);
+          return;
+        }
+        setBinaryOutput(res);
+        setConvertedBlob(res.blob);
+        setConvertedBlobUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return res.dataUrl;
+        });
+        setOutputText(res.previewText || '');
+        setIntegrity(res.integrity);
+      })
+      .catch((err) => {
+        if (active) {
+          setBinaryOutput(null);
+          setIntegrity(null);
+          setErrorMsg(err instanceof Error ? err.message : 'Document conversion failed.');
+        }
+      })
+      .finally(() => {
+        if (active) setIsConverting(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [mode, sourceDocBytes, sourceFormat, targetFormat, fileName]);
 
   // Perform live image conversion
   useEffect(() => {
@@ -282,9 +409,9 @@ export function FileConverter() {
 
   const handleDownload = () => {
     const targetMeta = FORMAT_CATALOG[targetFormat];
-    const outFileName = `${fileName}.${targetMeta.extension}`;
+    const outFileName = binaryOutput?.outputFileName || `${fileName}.${targetMeta.extension}`;
 
-    if (mode === 'text' && outputText) {
+    if (mode === 'text' && targetFormat !== 'pdf' && targetFormat !== 'docx' && outputText) {
       const blob = new Blob([outputText], { type: targetMeta.mimeType });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -295,7 +422,7 @@ export function FileConverter() {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
       triggerActionDonatePrompt('File Converter');
-    } else if (mode === 'image' && convertedBlobUrl) {
+    } else if (convertedBlobUrl) {
       const a = document.createElement('a');
       a.href = convertedBlobUrl;
       a.download = outFileName;
@@ -311,6 +438,8 @@ export function FileConverter() {
     setInputText('');
     setOutputText('');
     setSourceImageEl(null);
+    setSourceDocBytes(null);
+    setBinaryOutput(null);
     setConvertedBlob(null);
     setIntegrity(null);
     setErrorMsg(null);
@@ -360,9 +489,9 @@ export function FileConverter() {
               <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                 Drop any file to convert safely
               </h3>
-              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-lg mx-auto leading-relaxed">
-                Supports <span className="font-medium text-slate-700 dark:text-slate-300">JSON, CSV, TSV, YAML, XML, Markdown, HTML, TXT</span> and images (<span className="font-medium text-slate-700 dark:text-slate-300">PNG, JPEG, WebP, SVG, GIF, BMP, AVIF</span> → PNG/WebP/JPG/PDF).
-                Zero uploads — full data integrity guaranteed.
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-xl mx-auto leading-relaxed">
+                Supports <span className="font-medium text-slate-700 dark:text-slate-300">Word (.docx), PowerPoint (.pptx), Excel (.xlsx), PDF</span>, data formats (<span className="font-medium text-slate-700 dark:text-slate-300">JSON, CSV, TSV, YAML, XML, Markdown, HTML, TXT</span>), and images (<span className="font-medium text-slate-700 dark:text-slate-300">PNG, JPEG, WebP, SVG, GIF, BMP, AVIF</span>).
+                Zero uploads — processed privately on your device.
               </p>
             </div>
 
@@ -607,40 +736,189 @@ export function FileConverter() {
                     <span>Output ({FORMAT_CATALOG[targetFormat]?.label})</span>
                   </span>
                   <span className="text-[11px] font-mono normal-case text-slate-400">
-                    {outputText ? formatFileSize(new Blob([outputText]).size) : '0 B'}
+                    {targetFormat === 'pdf' || targetFormat === 'docx'
+                      ? convertedBlob
+                        ? formatFileSize(convertedBlob.size)
+                        : '0 B'
+                      : outputText
+                      ? formatFileSize(new Blob([outputText]).size)
+                      : '0 B'}
                   </span>
                 </div>
 
-                <textarea
-                  readOnly
-                  value={outputText}
-                  placeholder="Converted output will appear here..."
-                  rows={14}
-                  spellCheck={false}
-                  className="w-full flex-1 font-mono text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 text-slate-800 dark:text-slate-200 focus:outline-none resize-y leading-relaxed"
-                />
+                {targetFormat === 'pdf' || targetFormat === 'docx' ? (
+                  <div className="flex-1 min-h-[300px] bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex flex-col items-center justify-center text-center space-y-3">
+                    {isConverting ? (
+                      <span className="text-xs text-slate-400 animate-pulse">
+                        Building {FORMAT_CATALOG[targetFormat]?.label} cleanly on your device...
+                      </span>
+                    ) : binaryOutput ? (
+                      <>
+                        <div className="w-14 h-14 rounded-2xl bg-brand-50 dark:bg-brand-950/60 text-brand-600 dark:text-brand-400 flex items-center justify-center font-bold text-xs uppercase">
+                          {binaryOutput.extension}
+                        </div>
+                        <div>
+                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            {binaryOutput.outputFileName}
+                          </p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                            Ready to download ({formatFileSize(binaryOutput.blob.size)})
+                          </p>
+                        </div>
+                      </>
+                    ) : (
+                      <span className="text-xs text-slate-400">
+                        Enter content on the left to generate {targetFormat.toUpperCase()}...
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <textarea
+                    readOnly
+                    value={outputText}
+                    placeholder="Converted output will appear here..."
+                    rows={14}
+                    spellCheck={false}
+                    className="w-full flex-1 font-mono text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 text-slate-800 dark:text-slate-200 focus:outline-none resize-y leading-relaxed"
+                  />
+                )}
 
                 <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={handleCopyOutput}
-                    disabled={!outputText}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 transition disabled:opacity-40"
-                  >
-                    {copied ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
-                    <span>{copied ? 'Copied!' : 'Copy Output'}</span>
-                  </button>
+                  {targetFormat !== 'pdf' && targetFormat !== 'docx' && (
+                    <button
+                      type="button"
+                      onClick={handleCopyOutput}
+                      disabled={!outputText}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 transition disabled:opacity-40"
+                    >
+                      {copied ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
+                      <span>{copied ? 'Copied!' : 'Copy Output'}</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
                     onClick={handleDownload}
-                    disabled={!outputText}
+                    disabled={
+                      targetFormat === 'pdf' || targetFormat === 'docx'
+                        ? !convertedBlobUrl || isConverting
+                        : !outputText
+                    }
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold shadow-sm transition disabled:opacity-40"
                   >
                     <Download className="w-4 h-4" />
                     <span>Download .{FORMAT_CATALOG[targetFormat]?.extension}</span>
                   </button>
                 </div>
+              </div>
+            </div>
+          ) : mode === 'document' ? (
+            /* Office & PDF Conversion Preview */
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 shadow-sm space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <span>{FORMAT_CATALOG[sourceFormat]?.label}</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-brand-500" />
+                  <span>{FORMAT_CATALOG[targetFormat]?.label}</span>
+                </div>
+                {binaryOutput && (
+                  <span className="text-xs font-mono text-slate-500">
+                    {binaryOutput.outputFileName} • {formatFileSize(binaryOutput.blob.size)}
+                  </span>
+                )}
+              </div>
+
+              {isConverting ? (
+                <div className="min-h-[260px] flex flex-col items-center justify-center text-slate-400 text-xs space-y-2">
+                  <span className="animate-pulse font-medium">
+                    Processing {FORMAT_CATALOG[sourceFormat]?.label} locally on your device...
+                  </span>
+                </div>
+              ) : binaryOutput ? (
+                <div className="space-y-4">
+                  {/* Visual Preview for Single-Page Image Export */}
+                  {(binaryOutput.extension === 'png' || binaryOutput.extension === 'jpg') && (
+                    <div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-center p-3 overflow-hidden">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={binaryOutput.dataUrl}
+                        alt="Converted PDF page"
+                        className="max-h-full max-w-full object-contain rounded-lg shadow-xs"
+                      />
+                    </div>
+                  )}
+
+                  {/* Binary Output Summary Card when binary or ZIP */}
+                  {['pdf', 'docx', 'zip'].includes(binaryOutput.extension) && (
+                    <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+                      <div className="flex items-center gap-3.5">
+                        <div className="w-12 h-12 rounded-2xl bg-brand-50 dark:bg-brand-950/60 text-brand-600 dark:text-brand-400 flex items-center justify-center font-bold text-xs uppercase shrink-0">
+                          {binaryOutput.extension}
+                        </div>
+                        <div>
+                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            {binaryOutput.outputFileName}
+                          </p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            {formatFileSize(binaryOutput.blob.size)} • Ready to download
+                          </p>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleDownload}
+                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 text-xs sm:text-sm font-semibold shadow-sm transition"
+                      >
+                        <Download className="w-4 h-4" />
+                        <span>Download .{binaryOutput.extension.toUpperCase()}</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Extracted / Converted Text Preview */}
+                  {binaryOutput.previewText && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        <span>Content Preview</span>
+                        <button
+                          type="button"
+                          onClick={handleCopyOutput}
+                          className="inline-flex items-center gap-1 text-[11px] normal-case font-medium text-brand-600 dark:text-brand-400 hover:underline"
+                        >
+                          {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                          <span>{copied ? 'Copied!' : 'Copy Content'}</span>
+                        </button>
+                      </div>
+                      <textarea
+                        readOnly
+                        value={binaryOutput.previewText}
+                        rows={11}
+                        spellCheck={false}
+                        className="w-full font-mono text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 text-slate-800 dark:text-slate-200 focus:outline-none resize-y leading-relaxed"
+                      />
+                    </div>
+                  )}
+                </div>
+              ) : null}
+
+              <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
+                <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                  <ShieldCheck className="w-4 h-4 text-emerald-500" />
+                  <span>Processed privately in your browser</span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleDownload}
+                  disabled={!binaryOutput || isConverting}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 text-xs sm:text-sm font-semibold shadow-sm transition disabled:opacity-40"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>
+                    Download {binaryOutput ? `.${binaryOutput.extension.toUpperCase()}` : FORMAT_CATALOG[targetFormat]?.label}
+                  </span>
+                </button>
               </div>
             </div>
           ) : (

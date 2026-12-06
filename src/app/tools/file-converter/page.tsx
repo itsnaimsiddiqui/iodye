@@ -5,28 +5,30 @@ import { FileConverter } from '@/components/tools/FileConverter';
 import { getToolById } from '@/lib/registry';
 
 export const metadata: Metadata = {
-  title: 'File Converter — Lossless JSON, CSV, YAML, XML, Markdown & Image to PDF | iodye',
+  title: 'File Converter — Word, PDF, PPTX, Excel, JSON, CSV & Image Converter | iodye',
   description:
-    'Free, private lossless file converter. Safely convert between JSON, CSV, TSV, YAML, XML, Markdown, HTML, TXT, and convert images to PNG, WebP, JPEG, or PDF directly on your device without losing data.',
+    'Free, private file and document converter. Safely convert Word (.docx) to PDF, PDF to Word (.docx) or PNG/TXT, PowerPoint (.pptx) to PDF, Excel (.xlsx) to CSV/JSON, and data formats directly on your device.',
   keywords: [
     'file converter',
+    'doc to pdf',
+    'docx to pdf',
+    'pdf to doc',
+    'pdf to docx',
+    'pptx to pdf',
+    'xlsx to csv',
     'lossless file converter',
     'json to csv',
     'csv to json',
-    'yaml to json',
-    'xml to json',
-    'markdown to html',
     'image to pdf',
-    'png to pdf',
     'private file converter',
   ],
   alternates: {
     canonical: 'https://iodye.com/tools/file-converter/',
   },
   openGraph: {
-    title: 'File Converter — Lossless Format Conversion Without Data Loss | iodye',
+    title: 'File Converter — Word, PDF, PPTX, Excel & Data Conversion | iodye',
     description:
-      'Convert JSON, CSV, TSV, YAML, XML, Markdown, HTML, TXT, and images to PNG/WebP/JPG/PDF right on your device with built-in data integrity verification.',
+      'Convert Word (.docx), PDF, PowerPoint (.pptx), Excel (.xlsx), JSON, CSV, YAML, XML, Markdown, HTML, TXT, and images directly on your device.',
     url: 'https://iodye.com/tools/file-converter/',
     siteName: 'iodye',
     type: 'website',
@@ -100,13 +102,15 @@ export default function FileConverterPage() {
               Supported Conversions
             </h2>
             <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-              Convert seamlessly between structured data formats including JSON, CSV, TSV, YAML, and
-              XML, or transform documents across Markdown, standalone HTML, and plain UTF-8 text.
+              Convert documents cleanly across <strong>Word (.docx) → PDF / HTML / Markdown / TXT</strong>,{' '}
+              <strong>PDF → Word (.docx) / PNG / JPG / TXT / Markdown</strong>,{' '}
+              <strong>PowerPoint (.pptx) → PDF / Markdown / HTML</strong>, and{' '}
+              <strong>Excel (.xlsx) → CSV / JSON / YAML / PDF</strong> — all inside your browser.
             </p>
             <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-              You can also drop PNG, JPEG, WebP, SVG, GIF, BMP, or AVIF images to convert them into
-              lossless PNG, high-fidelity WebP, JPEG, or a full-resolution PDF page directly in your
-              browser.
+              You can also convert between JSON, CSV, TSV, YAML, XML, Markdown, HTML, and TXT, or
+              drop PNG, JPEG, WebP, SVG, GIF, BMP, or AVIF images to export lossless PNG, WebP,
+              JPEG, or PDF.
             </p>
           </div>
         </div>

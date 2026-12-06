@@ -1,8 +1,9 @@
 export type DataFormat = 'json' | 'csv' | 'tsv' | 'yaml' | 'xml' | 'markdown' | 'html' | 'txt';
 export type ImageSourceFormat = 'png' | 'jpg' | 'webp' | 'gif' | 'svg' | 'bmp' | 'avif' | 'ico';
 export type ImageTargetFormat = 'png' | 'jpg' | 'webp' | 'pdf';
-export type SourceFormat = DataFormat | ImageSourceFormat;
-export type TargetFormat = DataFormat | ImageTargetFormat;
+export type OfficeBinaryFormat = 'pdf' | 'docx' | 'pptx' | 'xlsx';
+export type SourceFormat = DataFormat | ImageSourceFormat | OfficeBinaryFormat;
+export type TargetFormat = DataFormat | ImageTargetFormat | 'docx';
 
 export interface FormatInfo {
   id: TargetFormat | SourceFormat;
@@ -107,8 +108,32 @@ export const FORMAT_CATALOG: Record<string, FormatInfo> = {
     label: 'PDF Document',
     extension: 'pdf',
     mimeType: 'application/pdf',
-    kind: 'image',
-    description: 'Full-resolution portable PDF page',
+    kind: 'document',
+    description: 'Portable multi-page PDF document',
+  },
+  docx: {
+    id: 'docx',
+    label: 'Word (.docx)',
+    extension: 'docx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    kind: 'document',
+    description: 'Microsoft Word OpenXML document',
+  },
+  pptx: {
+    id: 'pptx',
+    label: 'PowerPoint (.pptx)',
+    extension: 'pptx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    kind: 'document',
+    description: 'PowerPoint presentation slides',
+  },
+  xlsx: {
+    id: 'xlsx',
+    label: 'Excel (.xlsx)',
+    extension: 'xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    kind: 'data',
+    description: 'Microsoft Excel spreadsheet workbook',
   },
 };
 
@@ -132,7 +157,7 @@ export interface TextConversionResult {
 export const MAX_CONVERTER_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
 
 export const SUPPORTED_CONVERTER_EXTENSIONS =
-  '.json,.csv,.tsv,.yaml,.yml,.xml,.md,.markdown,.html,.htm,.txt,.png,.jpg,.jpeg,.webp,.gif,.svg,.bmp,.avif,.ico';
+  '.pdf,.docx,.doc,.pptx,.ppt,.xlsx,.xls,.json,.csv,.tsv,.yaml,.yml,.xml,.md,.markdown,.html,.htm,.txt,.png,.jpg,.jpeg,.webp,.gif,.svg,.bmp,.avif,.ico';
 
 /**
  * Detects file format from filename extension and MIME type
@@ -143,6 +168,17 @@ export function detectFormatFromFile(fileName: string, mimeType = ''): SourceFor
   const ext = extMatch ? extMatch[1] : '';
 
   switch (ext) {
+    case 'pdf':
+      return 'pdf';
+    case 'docx':
+    case 'doc':
+      return 'docx';
+    case 'pptx':
+    case 'ppt':
+      return 'pptx';
+    case 'xlsx':
+    case 'xls':
+      return 'xlsx';
     case 'json':
       return 'json';
     case 'csv':
@@ -182,6 +218,10 @@ export function detectFormatFromFile(fileName: string, mimeType = ''): SourceFor
       return 'ico';
   }
 
+  if (mimeType === 'application/pdf') return 'pdf';
+  if (mimeType.includes('wordprocessingml') || mimeType === 'application/msword') return 'docx';
+  if (mimeType.includes('presentationml') || mimeType === 'application/vnd.ms-powerpoint') return 'pptx';
+  if (mimeType.includes('spreadsheetml') || mimeType === 'application/vnd.ms-excel') return 'xlsx';
   if (mimeType.includes('json')) return 'json';
   if (mimeType.includes('csv')) return 'csv';
   if (mimeType.includes('tab-separated-values')) return 'tsv';
@@ -261,6 +301,10 @@ export function isImageFormat(format: SourceFormat): format is ImageSourceFormat
   return ['png', 'jpg', 'webp', 'gif', 'svg', 'bmp', 'avif', 'ico'].includes(format);
 }
 
+export function isOfficeBinaryFormat(format: SourceFormat): format is OfficeBinaryFormat {
+  return ['pdf', 'docx', 'pptx', 'xlsx'].includes(format);
+}
+
 /**
  * Returns valid, data-safe target formats for a given source format
  */
@@ -270,20 +314,28 @@ export function getCompatibleTargets(source: SourceFormat): TargetFormat[] {
   }
 
   switch (source) {
+    case 'pdf':
+      return ['docx', 'txt', 'markdown', 'html', 'json', 'png', 'jpg'];
+    case 'docx':
+      return ['pdf', 'html', 'markdown', 'txt', 'json'];
+    case 'pptx':
+      return ['pdf', 'html', 'markdown', 'txt', 'json'];
+    case 'xlsx':
+      return ['csv', 'tsv', 'json', 'yaml', 'xml', 'markdown', 'html', 'pdf', 'docx'];
     case 'json':
     case 'csv':
     case 'tsv':
     case 'yaml':
     case 'xml':
-      return ['json', 'csv', 'tsv', 'yaml', 'xml', 'markdown', 'html', 'txt'].filter(
+      return ['json', 'csv', 'tsv', 'yaml', 'xml', 'markdown', 'html', 'txt', 'pdf'].filter(
         (f) => f !== source
       ) as TargetFormat[];
     case 'markdown':
-      return ['html', 'txt', 'json'];
+      return ['html', 'txt', 'json', 'pdf', 'docx'];
     case 'html':
-      return ['markdown', 'txt', 'json'];
+      return ['markdown', 'txt', 'json', 'pdf', 'docx'];
     case 'txt':
-      return ['json', 'markdown', 'html', 'csv', 'tsv'];
+      return ['json', 'markdown', 'html', 'csv', 'tsv', 'pdf', 'docx'];
   }
 }
 
@@ -1253,29 +1305,19 @@ export function convertTextData(
 /* -------------------------------------------------------------------------- */
 
 /**
- * Generates a valid single-page PDF 1.4 binary wrapping JPEG image bytes at exact native aspect ratio
+ * Generates a valid multi-page PDF 1.4 binary wrapping JPEG page streams at exact aspect ratios
  */
-export function createPdfFromJpegBytes(
-  jpegBytes: Uint8Array,
-  pixelWidth: number,
-  pixelHeight: number
+export function createMultiPagePdfFromJpegs(
+  pages: Array<{ jpegBytes: Uint8Array; width: number; height: number }>
 ): Uint8Array {
-  const maxPdfDimension = 14400;
-  let pageW = Math.max(1, Math.round(pixelWidth));
-  let pageH = Math.max(1, Math.round(pixelHeight));
-
-  if (pageW > maxPdfDimension || pageH > maxPdfDimension) {
-    const scale = maxPdfDimension / Math.max(pageW, pageH);
-    pageW = Math.max(1, Math.round(pageW * scale));
-    pageH = Math.max(1, Math.round(pageH * scale));
+  if (pages.length === 0) {
+    throw new Error('At least one page is required to generate PDF.');
   }
 
+  const maxPdfDimension = 14400;
   const encoder = new TextEncoder();
-  const contentStream = `q ${pageW} 0 0 ${pageH} 0 0 cm /Im1 Do Q\n`;
-  const contentBytes = encoder.encode(contentStream);
-
   const chunks: Uint8Array[] = [];
-  const offsets: number[] = [];
+  const offsets: Record<number, number> = {};
   let cursor = 0;
 
   const pushBytes = (b: Uint8Array) => {
@@ -1287,37 +1329,57 @@ export function createPdfFromJpegBytes(
   pushStr('%PDF-1.4\n');
   pushBytes(new Uint8Array([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]));
 
+  // Object 1: Catalog, Object 2: Pages tree
   offsets[1] = cursor;
   pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
 
+  const pageObjIds = pages.map((_, idx) => 3 + idx * 3);
   offsets[2] = cursor;
-  pushStr('2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');
-
-  offsets[3] = cursor;
   pushStr(
-    `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`
+    `2 0 obj\n<< /Type /Pages /Kids [${pageObjIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pages.length} >>\nendobj\n`
   );
 
-  offsets[4] = cursor;
-  pushStr(
-    `4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${pixelWidth} /Height ${pixelHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`
-  );
-  pushBytes(jpegBytes);
-  pushStr('\nendstream\nendobj\n');
+  pages.forEach((page, idx) => {
+    const pageObjId = 3 + idx * 3;
+    const imgObjId = pageObjId + 1;
+    const contentObjId = pageObjId + 2;
 
-  offsets[5] = cursor;
-  pushStr(
-    `5 0 obj\n<< /Length ${contentBytes.length} >>\nstream\n`
-  );
-  pushBytes(contentBytes);
-  pushStr('endstream\nendobj\n');
+    let pageW = Math.max(1, Math.round(page.width));
+    let pageH = Math.max(1, Math.round(page.height));
+    if (pageW > maxPdfDimension || pageH > maxPdfDimension) {
+      const scale = maxPdfDimension / Math.max(pageW, pageH);
+      pageW = Math.max(1, Math.round(pageW * scale));
+      pageH = Math.max(1, Math.round(pageH * scale));
+    }
 
+    const contentStream = `q ${pageW} 0 0 ${pageH} 0 0 cm /Im1 Do Q\n`;
+    const contentBytes = encoder.encode(contentStream);
+
+    offsets[pageObjId] = cursor;
+    pushStr(
+      `${pageObjId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im1 ${imgObjId} 0 R >> >> /Contents ${contentObjId} 0 R >>\nendobj\n`
+    );
+
+    offsets[imgObjId] = cursor;
+    pushStr(
+      `${imgObjId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${page.width} /Height ${page.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${page.jpegBytes.length} >>\nstream\n`
+    );
+    pushBytes(page.jpegBytes);
+    pushStr('\nendstream\nendobj\n');
+
+    offsets[contentObjId] = cursor;
+    pushStr(`${contentObjId} 0 obj\n<< /Length ${contentBytes.length} >>\nstream\n`);
+    pushBytes(contentBytes);
+    pushStr('endstream\nendobj\n');
+  });
+
+  const totalObjects = 2 + pages.length * 3;
   const xrefOffset = cursor;
-  pushStr('xref\n0 6\n0000000000 65535 f \n');
-  for (let i = 1; i <= 5; i++) {
+  pushStr(`xref\n0 ${totalObjects + 1}\n0000000000 65535 f \n`);
+  for (let i = 1; i <= totalObjects; i++) {
     pushStr(`${String(offsets[i]).padStart(10, '0')} 00000 n \n`);
   }
-  pushStr(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`);
+  pushStr(`trailer\n<< /Size ${totalObjects + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`);
 
   const output = new Uint8Array(cursor);
   let writePos = 0;
@@ -1326,6 +1388,17 @@ export function createPdfFromJpegBytes(
     writePos += chunk.length;
   }
   return output;
+}
+
+/**
+ * Generates a valid single-page PDF 1.4 binary wrapping JPEG image bytes at exact native aspect ratio
+ */
+export function createPdfFromJpegBytes(
+  jpegBytes: Uint8Array,
+  pixelWidth: number,
+  pixelHeight: number
+): Uint8Array {
+  return createMultiPagePdfFromJpegs([{ jpegBytes, width: pixelWidth, height: pixelHeight }]);
 }
 
 /**

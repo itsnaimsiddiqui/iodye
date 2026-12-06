@@ -40,8 +40,8 @@ const SUGGESTED_PROMPTS = [
   },
   {
     id: 'convert',
-    title: 'Convert files safely',
-    prompt: 'Convert CSV or JSON files without losing data.',
+    title: 'Convert PDF, DOCX & CSV',
+    prompt: 'Convert Word (.docx), PDF, PowerPoint, or CSV without losing data.',
   },
   {
     id: 'screen',
