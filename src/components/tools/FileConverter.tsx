@@ -15,6 +15,7 @@ import {
   RotateCcw,
   FileCheck2,
   ClipboardPaste,
+  Printer,
 } from 'lucide-react';
 import {
   SourceFormat,
@@ -431,6 +432,29 @@ export function FileConverter() {
       document.body.removeChild(a);
       triggerActionDonatePrompt('File Converter');
     }
+  };
+
+  const handlePrintVectorPdf = () => {
+    if (!binaryOutput?.printableHtml) return;
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.srcdoc = binaryOutput.printableHtml;
+    document.body.appendChild(iframe);
+    iframe.onload = () => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } finally {
+        setTimeout(() => {
+          if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+        }, 60_000);
+      }
+    };
   };
 
   const handleReset = () => {
@@ -865,14 +889,27 @@ export function FileConverter() {
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={handleDownload}
-                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 text-xs sm:text-sm font-semibold shadow-sm transition"
-                      >
-                        <Download className="w-4 h-4" />
-                        <span>Download .{binaryOutput.extension.toUpperCase()}</span>
-                      </button>
+                      <div className="w-full sm:w-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                        {binaryOutput.printableHtml && (
+                          <button
+                            type="button"
+                            onClick={handlePrintVectorPdf}
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-brand-500 text-slate-700 dark:text-slate-200 text-xs font-semibold transition cursor-pointer"
+                            title="Open browser print dialog to Save as Vector PDF with selectable text"
+                          >
+                            <Printer className="w-4 h-4 text-brand-500" />
+                            <span>Save Vector PDF (Print)</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={handleDownload}
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer"
+                        >
+                          <Download className="w-4 h-4" />
+                          <span>Download .{binaryOutput.extension.toUpperCase()}</span>
+                        </button>
+                      </div>
                     </div>
                   )}
 

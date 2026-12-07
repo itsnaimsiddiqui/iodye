@@ -1,3 +1,5 @@
+import { zlibSync } from 'fflate';
+
 export type DataFormat = 'json' | 'csv' | 'tsv' | 'yaml' | 'xml' | 'markdown' | 'html' | 'txt';
 export type ImageSourceFormat = 'png' | 'jpg' | 'webp' | 'gif' | 'svg' | 'bmp' | 'avif' | 'ico';
 export type ImageTargetFormat = 'png' | 'jpg' | 'webp' | 'pdf';
@@ -1304,12 +1306,19 @@ export function convertTextData(
 /*                     Pure-TS Image & Lossless PDF Engine                    */
 /* -------------------------------------------------------------------------- */
 
+export interface PdfPageStreamInput {
+  encoding: 'dct' | 'flate';
+  bytes: Uint8Array;
+  pixelWidth: number;
+  pixelHeight: number;
+  pointWidth?: number;
+  pointHeight?: number;
+}
+
 /**
- * Generates a valid multi-page PDF 1.4 binary wrapping JPEG page streams at exact aspect ratios
+ * Generates a valid multi-page PDF 1.4 binary wrapping JPEG (/DCTDecode) or lossless zlib (/FlateDecode) RGB streams
  */
-export function createMultiPagePdfFromJpegs(
-  pages: Array<{ jpegBytes: Uint8Array; width: number; height: number }>
-): Uint8Array {
+export function createMultiPagePdfFromStreams(pages: PdfPageStreamInput[]): Uint8Array {
   if (pages.length === 0) {
     throw new Error('At least one page is required to generate PDF.');
   }
@@ -1344,8 +1353,8 @@ export function createMultiPagePdfFromJpegs(
     const imgObjId = pageObjId + 1;
     const contentObjId = pageObjId + 2;
 
-    let pageW = Math.max(1, Math.round(page.width));
-    let pageH = Math.max(1, Math.round(page.height));
+    let pageW = Math.max(1, Math.round(page.pointWidth ?? page.pixelWidth));
+    let pageH = Math.max(1, Math.round(page.pointHeight ?? page.pixelHeight));
     if (pageW > maxPdfDimension || pageH > maxPdfDimension) {
       const scale = maxPdfDimension / Math.max(pageW, pageH);
       pageW = Math.max(1, Math.round(pageW * scale));
@@ -1354,6 +1363,7 @@ export function createMultiPagePdfFromJpegs(
 
     const contentStream = `q ${pageW} 0 0 ${pageH} 0 0 cm /Im1 Do Q\n`;
     const contentBytes = encoder.encode(contentStream);
+    const filterName = page.encoding === 'flate' ? '/FlateDecode' : '/DCTDecode';
 
     offsets[pageObjId] = cursor;
     pushStr(
@@ -1362,9 +1372,9 @@ export function createMultiPagePdfFromJpegs(
 
     offsets[imgObjId] = cursor;
     pushStr(
-      `${imgObjId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${page.width} /Height ${page.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${page.jpegBytes.length} >>\nstream\n`
+      `${imgObjId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${Math.round(page.pixelWidth)} /Height ${Math.round(page.pixelHeight)} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter ${filterName} /Length ${page.bytes.length} >>\nstream\n`
     );
-    pushBytes(page.jpegBytes);
+    pushBytes(page.bytes);
     pushStr('\nendstream\nendobj\n');
 
     offsets[contentObjId] = cursor;
@@ -1388,6 +1398,84 @@ export function createMultiPagePdfFromJpegs(
     writePos += chunk.length;
   }
   return output;
+}
+
+/**
+ * Generates a valid multi-page PDF 1.4 binary wrapping JPEG page streams at exact aspect ratios
+ */
+export function createMultiPagePdfFromJpegs(
+  pages: Array<{ jpegBytes: Uint8Array; width: number; height: number }>
+): Uint8Array {
+  return createMultiPagePdfFromStreams(
+    pages.map((p) => ({
+      encoding: 'dct',
+      bytes: p.jpegBytes,
+      pixelWidth: p.width,
+      pixelHeight: p.height,
+    }))
+  );
+}
+
+/**
+ * Encodes high-DPI HTMLCanvasElement pages into razor-sharp lossless (/FlateDecode) PDF 1.4,
+ * falling back to 0.96 quality JPEG only on massive photo-heavy pages to keep size sane.
+ */
+export async function createMultiPagePdfFromCanvasPages(
+  canvases: HTMLCanvasElement[],
+  renderDpi = 300
+): Promise<Uint8Array> {
+  const streams: PdfPageStreamInput[] = [];
+  const flateBudgetBytes = 2_600_000;
+
+  for (const canvas of canvases) {
+    const w = canvas.width;
+    const h = canvas.height;
+    const pointWidth = Math.max(1, Math.round((w * 72) / renderDpi));
+    const pointHeight = Math.max(1, Math.round((h * 72) / renderDpi));
+    const ctx = canvas.getContext('2d');
+
+    if (ctx) {
+      const rgba = ctx.getImageData(0, 0, w, h).data;
+      const rgb = new Uint8Array(w * h * 3);
+      for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) {
+        rgb[j] = rgba[i];
+        rgb[j + 1] = rgba[i + 1];
+        rgb[j + 2] = rgba[i + 2];
+      }
+      const compressed = zlibSync(rgb, { level: 6 });
+
+      if (compressed.length <= flateBudgetBytes) {
+        streams.push({
+          encoding: 'flate',
+          bytes: compressed,
+          pixelWidth: w,
+          pixelHeight: h,
+          pointWidth,
+          pointHeight,
+        });
+        continue;
+      }
+    }
+
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error('Canvas JPEG fallback failed.'))),
+        'image/jpeg',
+        0.96
+      );
+    });
+    const jpegBytes = new Uint8Array(await blob.arrayBuffer());
+    streams.push({
+      encoding: 'dct',
+      bytes: jpegBytes,
+      pixelWidth: w,
+      pixelHeight: h,
+      pointWidth,
+      pointHeight,
+    });
+  }
+
+  return createMultiPagePdfFromStreams(streams);
 }
 
 /**

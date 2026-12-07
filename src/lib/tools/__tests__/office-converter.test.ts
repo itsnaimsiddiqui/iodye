@@ -12,7 +12,7 @@ import {
   blocksToHtml,
   DocumentBlock,
 } from '../office-converter';
-import { createMultiPagePdfFromJpegs } from '../file-converter';
+import { createMultiPagePdfFromJpegs, createMultiPagePdfFromStreams } from '../file-converter';
 
 describe('Office & Multi-Page PDF Conversion Engine', () => {
   describe('DOCX Builder & Parser Round-Trip', () => {
@@ -280,6 +280,128 @@ describe('Office & Multi-Page PDF Conversion Engine', () => {
       expect(text).toContain('/Kids [3 0 R 6 0 R 9 0 R]');
       expect(text).toContain('xref\n0 12');
       expect(text.trimEnd().endsWith('%%EOF')).toBe(true);
+    });
+
+    it('builds 300 DPI lossless /FlateDecode PDF streams mapped cleanly onto A4 MediaBox points', () => {
+      const flateChunk = new Uint8Array([0x78, 0x9c, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01]);
+      const pdfBytes = createMultiPagePdfFromStreams([
+        {
+          encoding: 'flate',
+          bytes: flateChunk,
+          pixelWidth: 2480,
+          pixelHeight: 3508,
+          pointWidth: 595,
+          pointHeight: 842,
+        },
+      ]);
+
+      const text = new TextDecoder().decode(pdfBytes);
+      expect(text).toContain('/MediaBox [0 0 595 842]');
+      expect(text).toContain('/Width 2480 /Height 3508');
+      expect(text).toContain('/Filter /FlateDecode');
+      expect(text).toContain('q 595 0 0 842 0 0 cm /Im1 Do Q');
+    });
+  });
+
+  describe('Real-World DOCX Colors, TextBoxes, Dividers & Nested Tables', () => {
+    it('resolves dark2/hyperlink aliases, w14:textFill, colored dividers, band1Horz tables, and textboxes', () => {
+      const themeXml = `<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+        <a:themeElements><a:clrScheme name="Corporate">
+          <a:dk1><a:srgbClr val="0F172A"/></a:dk1>
+          <a:lt1><a:srgbClr val="FFFFFF"/></a:lt1>
+          <a:dk2><a:srgbClr val="1E3A8A"/></a:dk2>
+          <a:lt2><a:srgbClr val="E2E8F0"/></a:lt2>
+          <a:accent1><a:srgbClr val="0EA5E9"/></a:accent1>
+          <a:hlink><a:srgbClr val="2563EB"/></a:hlink>
+        </a:clrScheme></a:themeElements>
+      </a:theme>`;
+
+      const stylesXml = `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+        <w:style w:type="table" w:styleId="ZebraReport">
+          <w:tblStylePr w:type="firstRow">
+            <w:rPr><w:b/><w:color w:val="FFFFFF"/></w:rPr>
+            <w:tcPr><w:shd w:fill="0F172A"/></w:tcPr>
+          </w:tblStylePr>
+          <w:tblStylePr w:type="band1Horz">
+            <w:tcPr><w:shd w:fill="EFF6FF"/></w:tcPr>
+          </w:tblStylePr>
+        </w:style>
+      </w:styles>`;
+
+      const documentXml = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+        <w:body>
+          <w:p>
+            <w:r><w:rPr><w:color w:themeColor="dark2"/></w:rPr><w:t>Theme Dark2 Title</w:t></w:r>
+          </w:p>
+          <w:p>
+            <w:r><w:rPr><w14:textFill><w14:solidFill><w14:srgbClr w14:val="059669"/></w14:solidFill></w14:textFill></w:rPr><w:t>Emerald W14 Text</w:t></w:r>
+          </w:p>
+          <w:p>
+            <w:pPr><w:shd w:fill="0EA5E9"/></w:pPr>
+          </w:p>
+          <w:p>
+            <mc:AlternateContent>
+              <mc:Choice>
+                <wps:wsp>
+                  <wps:spPr><a:solidFill><a:srgbClr val="FEF3C7"/></a:solidFill></wps:spPr>
+                  <wps:txbx><w:txbxContent><w:p><w:r><w:t>Banner Box Text</w:t></w:r></w:p></w:txbxContent></wps:txbx>
+                </wps:wsp>
+              </mc:Choice>
+              <mc:Fallback>
+                <w:r><w:t>Fallback Duplicate Ignored</w:t></w:r>
+              </mc:Fallback>
+            </mc:AlternateContent>
+          </w:p>
+          <w:tbl>
+            <w:tblPr>
+              <w:tblStyle w:val="ZebraReport"/>
+              <w:tblBorders><w:top w:val="none"/><w:bottom w:val="none"/><w:left w:val="none"/><w:right w:val="none"/></w:tblBorders>
+            </w:tblPr>
+            <w:tr><w:tc><w:p><w:r><w:t>Header</w:t></w:r></w:p></w:tc></w:tr>
+            <w:tr><w:tc><w:p><w:r><w:t>Striped Row</w:t></w:r></w:p></w:tc></w:tr>
+          </w:tbl>
+        </w:body>
+      </w:document>`;
+
+      const docxBytes = zipSync({
+        'word/theme/theme1.xml': strToU8(themeXml),
+        'word/styles.xml': strToU8(stylesXml),
+        'word/document.xml': strToU8(documentXml),
+      });
+
+      const blocks = parseDocxBytes(docxBytes);
+      const md = blocksToMarkdown(blocks);
+      expect(md).not.toContain('Fallback Duplicate Ignored');
+
+      const dark2Para = blocks[0];
+      expect(dark2Para.type).toBe('paragraph');
+      if (dark2Para.type === 'paragraph') {
+        expect(dark2Para.runs?.[0]?.color).toBe('#1E3A8A');
+      }
+
+      const w14Para = blocks[1];
+      if (w14Para.type === 'paragraph') {
+        expect(w14Para.runs?.[0]?.color).toBe('#059669');
+      }
+
+      const divider = blocks[2];
+      expect(divider).toMatchObject({ type: 'divider', color: '#0EA5E9' });
+
+      const banner = blocks[3];
+      expect(banner.type).toBe('paragraph');
+      if (banner.type === 'paragraph') {
+        expect(banner.text).toBe('Banner Box Text');
+        expect(banner.bgColor).toBe('#FEF3C7');
+      }
+
+      const table = blocks[4];
+      expect(table.type).toBe('table');
+      if (table.type === 'table') {
+        expect(table.borderColor).toBe('none');
+        expect(table.styledRows?.[0]?.[0]?.bgColor).toBe('#0F172A');
+        expect(table.styledRows?.[0]?.[0]?.paragraphs[0]?.runs[0]?.color).toBe('#FFFFFF');
+        expect(table.styledRows?.[1]?.[0]?.bgColor).toBe('#EFF6FF');
+      }
     });
   });
 });
