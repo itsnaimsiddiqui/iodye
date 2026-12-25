@@ -238,7 +238,15 @@ describe('Discovery Engine', () => {
       const res = discoverTools(q);
       expect(res.type).toBe('match');
       expect(res.topMatch?.id).toBe('cv-resume-builder');
+      expect(res.matchedTools.map((t) => t.id)).toEqual(['cv-resume-builder']);
     }
+
+    // Regression: clicking the homepage "CV, Resume & Biodata" prompt must only return CV Maker
+    const homepageCvPrompt = discoverTools(
+      'I want to create a corporate CV, law firm resume, or wedding biodata.'
+    );
+    expect(homepageCvPrompt.type).toBe('match');
+    expect(homepageCvPrompt.matchedTools.map((t) => t.id)).toEqual(['cv-resume-builder']);
   });
 
   it('handles typos with fuzzy matching', () => {

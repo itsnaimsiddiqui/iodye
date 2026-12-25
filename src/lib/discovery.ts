@@ -174,10 +174,16 @@ export function scoreTool(query: string, tool: Tool): MatchResult {
       matchedTerms.add('count words/characters');
     }
   } else if (tool.id === 'qr-code-generator') {
+    const hasFuzzyQr = tokens.some(
+      (t) => t.length >= 4 && levenshteinDistance(t, 'qrcode') <= 1
+    );
     if (
-      (tokens.includes('qr') || tokens.includes('qrcode') || tokens.includes('barcode')) ||
+      tokens.includes('qr') ||
+      tokens.includes('qrcode') ||
+      tokens.includes('barcode') ||
+      hasFuzzyQr ||
       ((tokens.includes('generate') || tokens.includes('create') || tokens.includes('make')) &&
-        (tokens.includes('code') || tokens.includes('link') || tokens.includes('scan') || tokens.includes('scannable')))
+        (tokens.includes('scan') || tokens.includes('scannable')))
     ) {
       score += 50;
       matchedTerms.add('generate qr code');
@@ -664,9 +670,13 @@ export function discoverTools(query: string): DiscoveryResponse {
   const MINIMUM_CONFIDENCE_SCORE = 20;
 
   if (topMatch && topMatch.score >= MINIMUM_CONFIDENCE_SCORE) {
-    // Top match is confident
+    // Top match is confident — suppress weak incidental secondary matches
+    const secondaryCutoff = Math.max(
+      MINIMUM_CONFIDENCE_SCORE,
+      Math.round(topMatch.score * 0.5)
+    );
     const matchedTools = scored
-      .filter((m) => m.score >= MINIMUM_CONFIDENCE_SCORE)
+      .filter((m, idx) => idx === 0 || m.score >= secondaryCutoff)
       .map((m) => m.tool);
 
     const startsWithGreeting = GREETING_PATTERNS.some((p) => p.test(trimmed));
