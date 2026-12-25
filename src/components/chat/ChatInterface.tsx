@@ -68,13 +68,17 @@ export function ChatInterface() {
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
   const [requestedToolQuery, setRequestedToolQuery] = useState('');
 
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Auto-scroll to bottom of conversation
+  // Auto-scroll strictly inside the chat messages container so the page never jumps to the footer
   useEffect(() => {
-    if (messages.length > 0) {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const container = messagesContainerRef.current;
+    if (messages.length > 0 && container) {
+      container.scrollTo({
+        top: container.scrollHeight,
+        behavior: 'smooth',
+      });
     }
   }, [messages, isTyping]);
 
@@ -265,9 +269,9 @@ export function ChatInterface() {
         </div>
       ) : (
         /* 2. Active Modern Conversation Stream */
-        <div className="flex-1 flex flex-col justify-between min-h-[500px]">
+        <div className="flex-1 flex flex-col justify-between min-h-[420px]">
           {/* Subtle Top Actions Bar */}
-          <div className="flex items-center justify-between pb-4 pt-1 mb-2 border-b border-slate-200/60 dark:border-slate-800/60">
+          <div className="flex items-center justify-between pb-3 pt-1 mb-2 border-b border-slate-200/60 dark:border-slate-800/60">
             <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
               <div className="w-2 h-2 rounded-full bg-emerald-500" />
               <span>iodye Assistant</span>
@@ -284,8 +288,11 @@ export function ChatInterface() {
             </button>
           </div>
 
-          {/* Messages Stream */}
-          <div className="flex-1 space-y-6 pb-6 overflow-y-auto">
+          {/* Messages Stream (self-contained scroll — never hijacks window scroll) */}
+          <div
+            ref={messagesContainerRef}
+            className="flex-1 space-y-6 pb-4 pr-1 overflow-y-auto max-h-[58vh] min-h-[300px]"
+          >
             {messages.map((msg) => (
               <div
                 key={msg.id}
@@ -380,8 +387,6 @@ export function ChatInterface() {
                 <span>Thinking...</span>
               </div>
             )}
-
-            <div ref={messagesEndRef} />
           </div>
 
           {/* Sticky Docked Input Bar at Bottom */}
