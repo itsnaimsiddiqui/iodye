@@ -16,6 +16,7 @@ import {
   ArrowLeftRight,
   Video,
   Shapes,
+  Briefcase,
 } from 'lucide-react';
 import { ChatMessage } from '@/types/tool';
 import { discoverTools } from '@/lib/discovery';
@@ -23,6 +24,11 @@ import { ToolCard } from './ToolCard';
 import { ToolRequestModal } from './ToolRequestModal';
 
 const SUGGESTED_PROMPTS = [
+  {
+    id: 'cv',
+    title: 'CV, Resume & Biodata',
+    prompt: 'I want to create a corporate CV, law firm resume, or wedding biodata.',
+  },
   {
     id: 'words',
     title: 'Count words & characters',
@@ -240,6 +246,7 @@ export function ChatInterface() {
                   className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 hover:border-brand-500/50 hover:bg-slate-50/80 dark:hover:bg-slate-850 text-left transition shadow-2xs group"
                 >
                   <div className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 group-hover:text-brand-500 transition-colors shrink-0">
+                    {item.id === 'cv' && <Briefcase className="w-3.5 h-3.5" />}
                     {item.id === 'words' && <FileText className="w-3.5 h-3.5" />}
                     {item.id === 'qr' && <QrCode className="w-3.5 h-3.5" />}
                     {item.id === 'image' && <Crop className="w-3.5 h-3.5" />}

@@ -19,12 +19,13 @@ const CATEGORY_TITLES: Record<ToolCategory, string> = {
 export const metadata = createToolMetadata({
   pageTitle: 'All Free Private Browser Tools Directory',
   description:
-    'Browse every zero-upload browser software utility on iodye: PDF & image annotation studio, DOCX/PDF/PPTX file converter, image compressor, screen recorder, favicon maker, QR generator, and word counter.',
+    'Browse every zero-upload browser software utility on iodye: CV, resume & wedding biodata maker, PDF & image annotation studio, DOCX/PDF/PPTX file converter, image compressor, screen recorder, favicon maker, QR generator, typing speed test, and word counter.',
   route: '/tools',
   keywords: [
     'iodye tools',
     'free online tools',
     'privacy first browser tools',
+    'cv resume wedding biodata maker',
     'no upload pdf tools',
     'online utilities directory',
   ],

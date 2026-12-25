@@ -126,6 +126,38 @@ export const TOOL_FAQS: Record<string, ToolFaqItem[]> = {
         'Yes. Switch between Common Words, Quotes, Code Snippets (TypeScript, Python, JavaScript), or paste any custom text to test real-world speed and identify your weakest keys.',
     },
   ],
+  'cv-resume-builder': [
+    {
+      question: 'Is this CV, Resume & Wedding Biodata Maker completely free and private?',
+      answer:
+        'Yes. Every detail you type — including your contact information, family details, and uploaded portrait photo — stays 100% locally in your browser. Nothing is uploaded to any server, with zero sign-up and zero watermarks.',
+    },
+    {
+      question: 'Are the corporate and industry CV templates ATS-friendly?',
+      answer:
+        'Yes. Our Executive Classic, Minimalist ATS Clean, and Legal & Academic Serif templates export clean vector text PDFs and structured Microsoft Word (.docx) files that Applicant Tracking Systems (ATS) parse accurately, alongside a live ATS readiness score.',
+    },
+    {
+      question: 'How does industry selection work for Law Firms and other sectors?',
+      answer:
+        'Choosing an industry such as Law Firm & Legal, Software & Tech, Finance & Banking, or Healthcare automatically adapts section headings (e.g., Representative Matters & Cases, Bar Admissions), provides industry action verbs, quantified bullet templates, and checks ATS keywords.',
+    },
+    {
+      question: 'Can I create a Wedding / Marriage Biodata with family details and a decorative frame?',
+      answer:
+        'Yes. Switch the category to Wedding Biodata to unlock the Royal Biodata Frame template, optional cultural/religious motifs (Floral, Islamic Bismillah, Shubho Bibaho, or Minimal), portrait photo framing, and structured Personal, Education & Career, Family Background, Partner Preferences, and Guardian Contact sections.',
+    },
+    {
+      question: 'What export formats are supported?',
+      answer:
+        'You can export print-ready vector PDF (in A4 or US Letter), editable Microsoft Word (.docx), standalone HTML, clean ATS plain text, and save/import private JSON backups to edit multiple versions anytime.',
+    },
+    {
+      question: 'Can I write my CV or Marriage Biodata in Bengali (বাংলা) or other languages?',
+      answer:
+        'Yes. Every heading, field label, and content area supports full Unicode text — including English, Bengali (বাংলা), Arabic, Hindi, and European languages — and renders cleanly in both live preview and exported PDF/DOCX.',
+    },
+  ],
 };
 
 /**
@@ -202,7 +234,7 @@ export function buildToolsHubJsonLd(tools: Tool[]) {
         name: 'All Online Tools — Private Browser Software Directory',
         url: `${SITE_URL}/tools/`,
         description:
-          'Explore all free, private, zero-upload browser software tools on iodye: PDF & image annotation, document conversion, image compression, screen recording, favicons, QR codes, and word counting.',
+          'Explore all free, private, zero-upload browser software tools on iodye: CV, resume & wedding biodata maker, PDF & image annotation, document conversion, image compression, screen recording, favicons, QR codes, typing speed test, and word counting.',
         isPartOf: { '@id': `${SITE_URL}/#website` },
       },
       {

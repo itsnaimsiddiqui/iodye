@@ -18,7 +18,7 @@ export interface Tool {
   keywords: string[];
   synonyms: string[];
   availability: ToolAvailability;
-  icon: 'FileText' | 'QrCode' | 'Wrench' | 'Crop' | 'Image' | 'ArrowLeftRight' | 'Video' | 'Shapes' | 'PenTool' | 'Keyboard';
+  icon: 'FileText' | 'QrCode' | 'Wrench' | 'Crop' | 'Image' | 'ArrowLeftRight' | 'Video' | 'Shapes' | 'PenTool' | 'Keyboard' | 'Briefcase';
   badge?: string;
   samplePrompts: string[];
   features: string[];

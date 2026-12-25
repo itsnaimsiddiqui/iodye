@@ -343,6 +343,21 @@ export function scoreTool(query: string, tool: Tool): MatchResult {
       score += 65;
       matchedTerms.add('typing speed & WPM test');
     }
+  } else if (tool.id === 'cv-resume-builder') {
+    if (
+      tokens.includes('cv') ||
+      tokens.includes('resume') ||
+      tokens.includes('resumes') ||
+      tokens.includes('biodata') ||
+      tokens.includes('curriculum') ||
+      tokens.includes('matrimonial') ||
+      ((tokens.includes('bio') && tokens.includes('data')) ||
+        ((tokens.includes('wedding') || tokens.includes('marriage') || tokens.includes('corporate') || tokens.includes('law') || tokens.includes('job')) &&
+          (tokens.includes('cv') || tokens.includes('resume') || tokens.includes('biodata') || tokens.includes('profile'))))
+    ) {
+      score += 70;
+      matchedTerms.add('CV, resume & biodata maker');
+    }
   }
 
   return {
@@ -466,6 +481,12 @@ const TOOL_REQUEST_HINT_WORDS = new Set([
   'todo',
   'invoice',
   'resume',
+  'cv',
+  'biodata',
+  'marriage',
+  'wedding',
+  'curriculum',
+  'vitae',
   'signature',
   'tool',
   'app',
@@ -668,6 +689,8 @@ export function discoverTools(query: string): DiscoveryResponse {
       replyText = `${prefix}Try **Annotate & Markup** to open PDFs or pictures, place overlay images, draw arrows/shapes/step callouts, blur sensitive details, and export cleanly on your device.`;
     } else if (topMatch.tool.id === 'typing-test') {
       replyText = `${prefix}Try our **Typing Speed Test** to measure your WPM, accuracy, speed consistency chart, and weakest keys with words, quotes, code snippets, or custom text.`;
+    } else if (topMatch.tool.id === 'cv-resume-builder') {
+      replyText = `${prefix}Try our **CV, Resume & Biodata Maker** to craft ATS-friendly corporate CVs, industry resumes (Law Firm, Tech, Finance, Medical & more), or traditional/modern Wedding Biodata — with instant vector PDF and Word (.docx) export.`;
     }
 
     return {
@@ -693,9 +716,14 @@ export function discoverTools(query: string): DiscoveryResponse {
 
   // Fallback: Genuine tool or task query with no matching tool yet
   const subject = extractRequestedSubject(trimmed);
+  const availableListText = availableTools
+    .map((t, idx) =>
+      idx === availableTools.length - 1 ? `and **${t.name}**` : `**${t.name}**`
+    )
+    .join(', ');
   return {
     type: 'no_match',
-    replyText: `I don't currently have a tool for "${subject}" — right now I can help with **Word Counter**, **QR Code Generator**, **Image Editor**, **File Converter**, **Screen Recorder**, **Favicon Generator**, **Annotate & Markup**, and **Typing Speed Test**.\n\nWe're constantly adding new privacy-first tools based on what you need. You can request this tool below, or try one of our current tools:`,
+    replyText: `I don't currently have a tool for "${subject}" — right now I can help with ${availableListText}.\n\nWe're constantly adding new privacy-first tools based on what you need. You can request this tool below, or try one of our current tools:`,
     matchedTools: availableTools,
     requestedSubject: subject,
     confidence: topMatch ? topMatch.score : 0,

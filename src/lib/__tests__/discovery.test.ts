@@ -3,9 +3,9 @@ import { discoverTools, scoreTool, extractRequestedSubject } from '../discovery'
 import { getAllTools, getAvailableTools, getToolById, getToolByRoute } from '../registry';
 
 describe('Tool Registry', () => {
-  it('contains available tools including typing-test', () => {
+  it('contains available tools including cv-resume-builder', () => {
     const available = getAvailableTools();
-    expect(available).toHaveLength(8);
+    expect(available).toHaveLength(9);
     expect(available.map((t) => t.id)).toEqual([
       'word-counter',
       'qr-code-generator',
@@ -15,6 +15,7 @@ describe('Tool Registry', () => {
       'favicon-generator',
       'pdf-image-annotator',
       'typing-test',
+      'cv-resume-builder',
     ]);
   });
 
@@ -51,6 +52,10 @@ describe('Tool Registry', () => {
     const typingTest = getToolById('typing-test');
     expect(typingTest).toBeDefined();
     expect(typingTest?.name).toBe('Typing Speed Test');
+
+    const cvBuilder = getToolById('cv-resume-builder');
+    expect(cvBuilder).toBeDefined();
+    expect(cvBuilder?.name).toBe('CV, Resume & Biodata Maker');
   });
 
   it('retrieves tools by route', () => {
@@ -77,6 +82,9 @@ describe('Tool Registry', () => {
 
     const typingTool = getToolByRoute('/tools/typing-test');
     expect(typingTool?.id).toBe('typing-test');
+
+    const cvTool = getToolByRoute('/tools/cv-resume-builder');
+    expect(cvTool?.id).toBe('cv-resume-builder');
   });
 });
 
@@ -216,6 +224,23 @@ describe('Discovery Engine', () => {
     }
   });
 
+  it('matches CV, Resume & Biodata Maker queries across corporate, law firm, and wedding biodata', () => {
+    const queries = [
+      'make a corporate cv for a law firm',
+      'wedding biodata maker with family details',
+      'create marriage biodata pdf',
+      'free ats resume builder',
+      'bio data maker online',
+      'academic curriculum vitae builder',
+    ];
+
+    for (const q of queries) {
+      const res = discoverTools(q);
+      expect(res.type).toBe('match');
+      expect(res.topMatch?.id).toBe('cv-resume-builder');
+    }
+  });
+
   it('handles typos with fuzzy matching', () => {
     const res1 = discoverTools('wordcoutn my document');
     expect(res1.type).toBe('match');
@@ -234,7 +259,7 @@ describe('Discovery Engine', () => {
       expect(res.type).toBe('conversation');
       expect(res.intent).toBe('greeting');
       expect(res.replyText.toLowerCase()).toContain('what tool');
-      expect(res.matchedTools).toHaveLength(8);
+      expect(res.matchedTools).toHaveLength(9);
     }
   });
 
@@ -245,7 +270,7 @@ describe('Discovery Engine', () => {
       const res = discoverTools(q);
       expect(res.type).toBe('conversation');
       expect(res.intent).toBe('smalltalk');
-      expect(res.matchedTools).toHaveLength(8);
+      expect(res.matchedTools).toHaveLength(9);
     }
   });
 
@@ -256,7 +281,7 @@ describe('Discovery Engine', () => {
       const res = discoverTools(q);
       expect(res.type).toBe('conversation');
       expect(res.intent).toBe('identity_help');
-      expect(res.matchedTools).toHaveLength(8);
+      expect(res.matchedTools).toHaveLength(9);
     }
   });
 
@@ -279,7 +304,7 @@ describe('Discovery Engine', () => {
       const res = discoverTools(c);
       expect(res.type).toBe('conversation');
       expect(res.intent).toBe('chitchat');
-      expect(res.matchedTools).toHaveLength(8);
+      expect(res.matchedTools).toHaveLength(9);
     }
   });
 
@@ -295,7 +320,7 @@ describe('Discovery Engine', () => {
     expect(res1.type).toBe('no_match');
     expect(res1.requestedSubject).toBe('mp3 conveter');
     expect(res1.replyText).toContain('I don\'t currently have a tool for "mp3 conveter"');
-    expect(res1.matchedTools).toHaveLength(8);
+    expect(res1.matchedTools).toHaveLength(9);
 
     const res2 = discoverTools('I want to convert video to mp3');
     expect(res2.type).toBe('no_match');

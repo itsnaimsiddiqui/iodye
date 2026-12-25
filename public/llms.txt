@@ -16,3 +16,4 @@
 - **QR Code Generator** (https://iodye.com/tools/qr-code-generator/): Generate customizable high-resolution PNG and vector SVG QR codes for URLs, Wi-Fi, email, and text.
 - **Word Counter** (https://iodye.com/tools/word-counter/): Real-time word, character, sentence, paragraph, reading time, and keyword density analyzer.
 - **Typing Speed Test** (https://iodye.com/tools/typing-test/): Real-time WPM, keystroke accuracy, speed timeline chart, code/quote practice, and weak-key analysis.
+- **CV, Resume & Biodata Maker** (https://iodye.com/tools/cv-resume-builder/): Create ATS-friendly corporate CVs, law firm & 12+ industry resumes, academic CVs, and marriage/wedding biodata with live ATS scoring and local vector PDF / editable Word (.docx) export.
