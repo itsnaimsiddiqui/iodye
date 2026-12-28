@@ -44,6 +44,8 @@ import {
   RotateCw,
   FolderPlus,
   Maximize2,
+  Expand,
+  Minimize2,
   AlignLeft,
   AlignCenter,
   AlignRight,
@@ -176,6 +178,7 @@ export function PdfImageAnnotator() {
   const [keepAspectOnImageResize, setKeepAspectOnImageResize] = useState(true);
   const [showPagesRail, setShowPagesRail] = useState(true);
   const [showLayersPanel, setShowLayersPanel] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
 
   // Feature Modals
@@ -203,6 +206,10 @@ export function PdfImageAnnotator() {
   // Persistent DOM refs & offscreen image/PDF page registries
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const studioRef = useRef<HTMLDivElement | null>(null);
+  const nativeFsActiveRef = useRef(false);
+  const isFullscreenRef = useRef(false);
+  isFullscreenRef.current = isFullscreen;
   const baseFileInputRef = useRef<HTMLInputElement | null>(null);
   const mergeFileInputRef = useRef<HTMLInputElement | null>(null);
   const overlayFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -902,6 +909,56 @@ export function PdfImageAnnotator() {
     return () => window.removeEventListener('paste', onPaste);
   }, [addOverlayImageFile, loadBaseFile]);
 
+  const toggleFullscreen = useCallback(async () => {
+    if (!isFullscreenRef.current) {
+      setIsFullscreen(true);
+      try {
+        if (
+          studioRef.current &&
+          typeof studioRef.current.requestFullscreen === 'function' &&
+          !document.fullscreenElement
+        ) {
+          await studioRef.current.requestFullscreen();
+        }
+      } catch {
+        // CSS viewport fullscreen remains active if native browser fullscreen is unavailable
+      }
+    } else {
+      setIsFullscreen(false);
+      try {
+        if (document.fullscreenElement) {
+          await document.exitFullscreen();
+        }
+      } catch {
+        // Ignore exitFullscreen errors
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      const active = Boolean(document.fullscreenElement);
+      if (active) {
+        nativeFsActiveRef.current = true;
+        setIsFullscreen(true);
+      } else if (nativeFsActiveRef.current) {
+        nativeFsActiveRef.current = false;
+        setIsFullscreen(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isFullscreen]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -986,15 +1043,24 @@ export function PdfImageAnnotator() {
       }
 
       if (e.key === 'Escape') {
-        setSelectedId(null);
-        setEditingTextId(null);
-        setShapesMenuOpen(false);
-        setAddPagesMenuOpen(false);
-        setActiveTool('select');
+        if (selectedId || editingTextId || shapesMenuOpen || addPagesMenuOpen) {
+          setSelectedId(null);
+          setEditingTextId(null);
+          setShapesMenuOpen(false);
+          setAddPagesMenuOpen(false);
+          setActiveTool('select');
+        } else if (isFullscreenRef.current) {
+          void toggleFullscreen();
+        }
         return;
       }
 
       if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (e.key.toLowerCase() === 'f') {
+          e.preventDefault();
+          void toggleFullscreen();
+          return;
+        }
         const keyMap: Record<string, AnnotationToolType> = {
           v: 'select',
           a: 'arrow',
@@ -1036,7 +1102,19 @@ export function PdfImageAnnotator() {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [currentPageIdx, deleteSelectedElement, duplicateSelectedElement, fitZoomToPage, handleRedo, handleUndo, selectedId]);
+  }, [
+    addPagesMenuOpen,
+    currentPageIdx,
+    deleteSelectedElement,
+    duplicateSelectedElement,
+    editingTextId,
+    fitZoomToPage,
+    handleRedo,
+    handleUndo,
+    selectedId,
+    shapesMenuOpen,
+    toggleFullscreen,
+  ]);
 
   // Smooth Ctrl/Cmd + Wheel or Trackpad Pinch-to-Zoom on Canvas Viewport
   useEffect(() => {
@@ -1821,7 +1899,14 @@ export function PdfImageAnnotator() {
         </div>
       ) : (
         /* Full PDFServices-Inspired Studio Container */
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-sm overflow-hidden flex flex-col">
+        <div
+          ref={studioRef}
+          className={
+            isFullscreen
+              ? 'fixed inset-0 z-50 w-screen h-screen bg-white dark:bg-slate-950 flex flex-col overflow-hidden'
+              : 'rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-sm overflow-hidden flex flex-col'
+          }
+        >
           {/* 1. Slim Top Document Action Header */}
           <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -1917,6 +2002,20 @@ export function PdfImageAnnotator() {
                 title="Toggle Layers Sidebar"
               >
                 <Layers className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void toggleFullscreen()}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition cursor-pointer ${
+                  isFullscreen
+                    ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300'
+                    : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900'
+                }`}
+                title={isFullscreen ? 'Exit Full Screen (F / Esc)' : 'Full Screen Playground (F)'}
+              >
+                {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Expand className="w-3.5 h-3.5" />}
+                <span className="hidden md:inline">{isFullscreen ? 'Exit Full' : 'Full Screen'}</span>
               </button>
 
               <button
@@ -2706,7 +2805,13 @@ export function PdfImageAnnotator() {
             )}
 
           {/* 4. Studio Body: Left Pages Sidebar + Interactive Center Canvas + Right Layers */}
-          <div className="flex flex-col md:flex-row min-h-[580px] max-h-[76vh] relative">
+          <div
+            className={
+              isFullscreen
+                ? 'flex flex-col md:flex-row flex-1 min-h-0 relative'
+                : 'flex flex-col md:flex-row min-h-[580px] max-h-[76vh] relative'
+            }
+          >
             {/* Left Page Thumbnails Rail (PDFServices-style) */}
             {showPagesRail && (
               <div className="w-full md:w-44 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 flex flex-col max-h-40 md:max-h-none shrink-0">
@@ -2939,9 +3044,19 @@ export function PdfImageAnnotator() {
                     type="button"
                     onClick={() => fitZoomToPage(currentPage.width, currentPage.height)}
                     className="p-1 rounded-full hover:bg-white/15 cursor-pointer"
-                    title="Fit Page"
+                    title="Fit Page (0)"
                   >
                     <Maximize2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void toggleFullscreen()}
+                    className={`p-1 rounded-full cursor-pointer ${
+                      isFullscreen ? 'bg-emerald-500 text-white' : 'hover:bg-white/15'
+                    }`}
+                    title={isFullscreen ? 'Exit Full Screen (F / Esc)' : 'Full Screen Playground (F)'}
+                  >
+                    {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Expand className="w-3.5 h-3.5" />}
                   </button>
                 </div>
               )}
@@ -3050,62 +3165,62 @@ export function PdfImageAnnotator() {
           ) : (
             <div className="px-3 py-1.5 bg-slate-50 dark:bg-slate-900/70 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
               <span>
-                Tip: Hold <strong>Space + Drag</strong> to pan when zoomed • Shortcuts: <kbd className="font-mono">+</kbd>/<kbd className="font-mono">-</kbd> Zoom, <kbd className="font-mono">0</kbd> Fit, <kbd className="font-mono">Ctrl+F</kbd> Search
+                Tip: Hold <strong>Space + Drag</strong> to pan when zoomed • Shortcuts: <kbd className="font-mono">+</kbd>/<kbd className="font-mono">-</kbd> Zoom, <kbd className="font-mono">0</kbd> Fit, <kbd className="font-mono">F</kbd> Full Screen, <kbd className="font-mono">Ctrl+F</kbd> Search
               </span>
               <span className="hidden sm:inline">
                 Double-click text/notes/steps to edit • <strong>Done ✓</strong> saves 300 DPI lossless PDF
               </span>
             </div>
           )}
+
+          {/* Modals inside studio container so they render cleanly in browser Top Layer during native Fullscreen */}
+          <SignatureModal
+            open={signModalOpen}
+            onClose={() => setSignModalOpen(false)}
+            onApplySignature={(blob, label) => void addOverlayImageFile(blob, label || 'Signature', true)}
+          />
+
+          <StampModal
+            open={stampModalOpen}
+            onClose={() => setStampModalOpen(false)}
+            onPlaceStamp={handlePlaceStamp}
+          />
+
+          <ManagePagesModal
+            open={managePagesOpen}
+            pages={pages}
+            thumbs={thumbs}
+            onClose={() => setManagePagesOpen(false)}
+            onRotatePages={handleRotatePages}
+            onDuplicatePages={handleDuplicatePages}
+            onDeletePages={handleDeletePages}
+            onMovePage={(fromIdx, toIdx) => {
+              commitPagesWithHistory((prev) => movePageIndex(prev, fromIdx, toIdx));
+              setCurrentPageIdx(toIdx);
+            }}
+            onAddBlankPage={() => handleAddBlankPage(pages.length - 1)}
+            onMergePdfFile={() => mergeFileInputRef.current?.click()}
+            onExportSelectedPdf={(ids) => void handleExportSelectedPdf(ids)}
+            onJumpToPage={(idx) => {
+              setCurrentPageIdx(idx);
+              setSelectedId(null);
+            }}
+          />
+
+          <ExportModal
+            open={exportModalOpen}
+            defaultFileName={sourceFileName}
+            pageCount={pages.length}
+            currentPageNumber={(currentPage?.pageNumber ?? 1)}
+            isExporting={isLoading}
+            onClose={() => setExportModalOpen(false)}
+            onExport={(name, fmt) => void handleExportFormat(name, fmt)}
+            onCopyImage={() => void handleCopyCurrentPage()}
+            onPrint={handlePrintPages}
+            copied={copiedNotice}
+          />
         </div>
       )}
-
-      {/* Modals */}
-      <SignatureModal
-        open={signModalOpen}
-        onClose={() => setSignModalOpen(false)}
-        onApplySignature={(blob, label) => void addOverlayImageFile(blob, label || 'Signature', true)}
-      />
-
-      <StampModal
-        open={stampModalOpen}
-        onClose={() => setStampModalOpen(false)}
-        onPlaceStamp={handlePlaceStamp}
-      />
-
-      <ManagePagesModal
-        open={managePagesOpen}
-        pages={pages}
-        thumbs={thumbs}
-        onClose={() => setManagePagesOpen(false)}
-        onRotatePages={handleRotatePages}
-        onDuplicatePages={handleDuplicatePages}
-        onDeletePages={handleDeletePages}
-        onMovePage={(fromIdx, toIdx) => {
-          commitPagesWithHistory((prev) => movePageIndex(prev, fromIdx, toIdx));
-          setCurrentPageIdx(toIdx);
-        }}
-        onAddBlankPage={() => handleAddBlankPage(pages.length - 1)}
-        onMergePdfFile={() => mergeFileInputRef.current?.click()}
-        onExportSelectedPdf={(ids) => void handleExportSelectedPdf(ids)}
-        onJumpToPage={(idx) => {
-          setCurrentPageIdx(idx);
-          setSelectedId(null);
-        }}
-      />
-
-      <ExportModal
-        open={exportModalOpen}
-        defaultFileName={sourceFileName}
-        pageCount={pages.length}
-        currentPageNumber={(currentPage?.pageNumber ?? 1)}
-        isExporting={isLoading}
-        onClose={() => setExportModalOpen(false)}
-        onExport={(name, fmt) => void handleExportFormat(name, fmt)}
-        onCopyImage={() => void handleCopyCurrentPage()}
-        onPrint={handlePrintPages}
-        copied={copiedNotice}
-      />
     </div>
   );
 }

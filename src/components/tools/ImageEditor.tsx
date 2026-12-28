@@ -18,6 +18,8 @@ import {
   Coffee,
   FileImage,
   ImageIcon,
+  Expand,
+  Minimize2,
 } from 'lucide-react';
 import {
   ImageFormat,
@@ -97,10 +99,74 @@ export function ImageEditor() {
   const [warningMsg, setWarningMsg] = useState<string | null>(null);
   const [processedResult, setProcessedResult] = useState<ProcessedImageResult | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const baseCanvasRef = useRef<HTMLCanvasElement>(null);
   const baseTransformedCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const studioRef = useRef<HTMLDivElement | null>(null);
+  const nativeFsActiveRef = useRef(false);
+  const isFullscreenRef = useRef(false);
+  isFullscreenRef.current = isFullscreen;
+
+  const toggleFullscreen = useCallback(async () => {
+    if (!isFullscreenRef.current) {
+      setIsFullscreen(true);
+      try {
+        if (
+          studioRef.current &&
+          typeof studioRef.current.requestFullscreen === 'function' &&
+          !document.fullscreenElement
+        ) {
+          await studioRef.current.requestFullscreen();
+        }
+      } catch {
+        // Fallback CSS viewport fullscreen remains active
+      }
+    } else {
+      setIsFullscreen(false);
+      try {
+        if (document.fullscreenElement) {
+          await document.exitFullscreen();
+        }
+      } catch {
+        // Ignore exitFullscreen errors
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      const active = Boolean(document.fullscreenElement);
+      if (active) {
+        nativeFsActiveRef.current = true;
+        setIsFullscreen(true);
+      } else if (nativeFsActiveRef.current) {
+        nativeFsActiveRef.current = false;
+        setIsFullscreen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isFullscreenRef.current && !document.fullscreenElement) {
+        setIsFullscreen(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [isFullscreen]);
 
   // Target size in bytes calculation
   const targetSizeBytes = useMemo(() => {
@@ -424,7 +490,14 @@ export function ImageEditor() {
         </div>
       ) : (
         /* 2. Full Active Editor View */
-        <div className="space-y-6">
+        <div
+          ref={studioRef}
+          className={
+            isFullscreen
+              ? 'fixed inset-0 z-50 w-screen h-screen overflow-y-auto bg-slate-50 dark:bg-slate-950 p-4 sm:p-6 space-y-5'
+              : 'space-y-6'
+          }
+        >
           {/* Top Info Bar */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-3">
@@ -443,6 +516,20 @@ export function ImageEditor() {
             </div>
 
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void toggleFullscreen()}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border font-medium transition cursor-pointer ${
+                  isFullscreen
+                    ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300'
+                    : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+                title={isFullscreen ? 'Exit Full Screen (Esc)' : 'Full Screen Playground'}
+              >
+                {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Expand className="w-3.5 h-3.5" />}
+                <span>{isFullscreen ? 'Exit Full Screen' : 'Full Screen'}</span>
+              </button>
+
               <button
                 type="button"
                 onClick={handleResetEdits}
@@ -524,12 +611,22 @@ export function ImageEditor() {
               </div>
 
               {/* Preview Container */}
-              <div className="relative min-h-[340px] max-h-[520px] bg-slate-950/5 dark:bg-slate-950/40 rounded-2xl border border-slate-200/60 dark:border-slate-800 flex items-center justify-center p-4 overflow-hidden">
+              <div
+                className={`relative bg-slate-950/5 dark:bg-slate-950/40 rounded-2xl border border-slate-200/60 dark:border-slate-800 flex items-center justify-center p-4 overflow-hidden ${
+                  isFullscreen ? 'min-h-[58vh] max-h-[calc(100vh-14rem)]' : 'min-h-[340px] max-h-[520px]'
+                }`}
+              >
                 {activeTab === 'crop' && previewMode === 'crop' ? (
-                  <div className="relative inline-block overflow-hidden rounded-lg shadow-sm max-h-[460px]">
+                  <div
+                    className={`relative inline-block overflow-hidden rounded-lg shadow-sm ${
+                      isFullscreen ? 'max-h-[calc(100vh-16rem)]' : 'max-h-[460px]'
+                    }`}
+                  >
                     <canvas
                       ref={baseCanvasRef}
-                      className="max-h-[460px] w-auto max-w-full block object-contain"
+                      className={`w-auto max-w-full block object-contain ${
+                        isFullscreen ? 'max-h-[calc(100vh-16rem)]' : 'max-h-[460px]'
+                      }`}
                     />
                     <CropOverlay
                       crop={crop}
@@ -544,7 +641,9 @@ export function ImageEditor() {
                   <img
                     src={processedResult.dataUrl}
                     alt="Edited preview"
-                    className="max-h-[460px] w-auto max-w-full object-contain rounded-lg shadow-sm"
+                    className={`w-auto max-w-full object-contain rounded-lg shadow-sm ${
+                      isFullscreen ? 'max-h-[calc(100vh-16rem)]' : 'max-h-[460px]'
+                    }`}
                   />
                 ) : (
                   <div className="flex items-center justify-center text-slate-400 text-xs">
