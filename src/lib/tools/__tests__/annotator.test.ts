@@ -15,6 +15,7 @@ import {
   deletePagesByIds,
   getElementDisplayName,
   clampZoom,
+  computeCanvasBackingScale,
   normalizeBox,
 } from '../annotator';
 
@@ -169,8 +170,12 @@ describe('Annotate & Markup Engine', () => {
     const boundsWithLabel = getElementBounds(elements[0]);
     const boundsNoLabel = getElementBounds(elements[1]);
     expect(boundsWithLabel.width).toBeGreaterThan(boundsNoLabel.width);
-    expect(clampZoom(5)).toBe(3.0);
+    expect(clampZoom(5)).toBe(4.0);
     expect(clampZoom(0.05)).toBe(0.2);
+
+    // HiDPI Retina + zoom backing scale stays bounded by maxCanvasPixels while magnifying vector precision
+    expect(computeCanvasBackingScale(1500, 2000, 1.0, 2)).toBe(2);
+    expect(computeCanvasBackingScale(1500, 2000, 2.5, 2, 6144)).toBeCloseTo(6144 / 2000, 4);
   });
 
   it('supports stamps, sticky notes, highlight boxes, and whiteout cover elements', () => {

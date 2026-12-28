@@ -61,6 +61,7 @@ import {
   PDF_TEXT_FONT_FAMILIES,
   createAnnotationId,
   clampZoom,
+  computeCanvasBackingScale,
   normalizeBox,
   findTopmostHitElement,
   hitTestHandle,
@@ -197,13 +198,30 @@ export function PdfImageAnnotator() {
   const [copiedNotice, setCopiedNotice] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
 
-  // Persistent DOM refs & offscreen image registry
+  // Persistent DOM refs & offscreen image/PDF page registries
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const baseFileInputRef = useRef<HTMLInputElement | null>(null);
   const mergeFileInputRef = useRef<HTMLInputElement | null>(null);
   const overlayFileInputRef = useRef<HTMLInputElement | null>(null);
-  const imageMapRef = useRef<Map<string, HTMLImageElement>>(new Map());
+  const imageMapRef = useRef<Map<string, CanvasImageSource>>(new Map());
+  const pdfPagesMapRef = useRef<
+    Map<
+      string,
+      {
+        pdfPage: {
+          getViewport: (opts: { scale: number }) => { width: number; height: number; transform: number[] };
+          render: (opts: {
+            canvas: HTMLCanvasElement;
+            canvasContext: CanvasRenderingContext2D;
+            viewport: unknown;
+          }) => { promise: Promise<void>; cancel?: () => void };
+        };
+        logicalPdfScale: number;
+      }
+    >
+  >(new Map());
+  const pdfHiResCacheRef = useRef<Map<string, { scale: number; canvas: HTMLCanvasElement }>>(new Map());
   const dragRef = useRef<DragState | null>(null);
   const draftRenderRef = useRef<AnnotationElement | null>(null);
   const pagesRef = useRef<AnnotatedPage[]>(pages);
@@ -375,34 +393,45 @@ export function PdfImageAnnotator() {
     const canvas = canvasRef.current;
     if (!canvas || !currentPage) return;
 
-    if (canvas.width !== Math.round(currentPage.width)) {
-      canvas.width = Math.round(currentPage.width);
+    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const logicalW = Math.max(1, Math.round(currentPage.width));
+    const logicalH = Math.max(1, Math.round(currentPage.height));
+    const backingScale = computeCanvasBackingScale(logicalW, logicalH, zoom, dpr, 6144);
+    const targetPixelW = Math.max(1, Math.round(logicalW * backingScale));
+    const targetPixelH = Math.max(1, Math.round(logicalH * backingScale));
+
+    if (canvas.width !== targetPixelW) {
+      canvas.width = targetPixelW;
     }
-    if (canvas.height !== Math.round(currentPage.height)) {
-      canvas.height = Math.round(currentPage.height);
+    if (canvas.height !== targetPixelH) {
+      canvas.height = targetPixelH;
     }
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(backingScale, 0, 0, backingScale, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.clearRect(0, 0, logicalW, logicalH);
     ctx.fillStyle = currentPage.backgroundColor || '#FFFFFF';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillRect(0, 0, logicalW, logicalH);
 
     if (currentPage.baseImageId) {
-      const baseImg = imageMapRef.current.get(currentPage.baseImageId);
-      if (baseImg) {
+      const hiResEntry = pdfHiResCacheRef.current.get(currentPage.baseImageId);
+      const baseSource = hiResEntry?.canvas || imageMapRef.current.get(currentPage.baseImageId);
+      if (baseSource) {
         const rot = currentPage.rotationDeg ?? 0;
         if (rot === 0) {
-          ctx.drawImage(baseImg, 0, 0, canvas.width, canvas.height);
+          ctx.drawImage(baseSource, 0, 0, logicalW, logicalH);
         } else {
           ctx.save();
-          ctx.translate(canvas.width / 2, canvas.height / 2);
+          ctx.translate(logicalW / 2, logicalH / 2);
           ctx.rotate((rot * Math.PI) / 180);
           const swap = rot === 90 || rot === 270;
-          const dw = swap ? canvas.height : canvas.width;
-          const dh = swap ? canvas.width : canvas.height;
-          ctx.drawImage(baseImg, -dw / 2, -dh / 2, dw, dh);
+          const dw = swap ? logicalH : logicalW;
+          const dh = swap ? logicalW : logicalH;
+          ctx.drawImage(baseSource, -dw / 2, -dh / 2, dw, dh);
           ctx.restore();
         }
       }
@@ -439,11 +468,76 @@ export function PdfImageAnnotator() {
     } else if (selectedId && activeDrag?.elementId === selectedId && activeDrag.draftElement) {
       drawSelectionChrome(ctx, activeDrag.draftElement);
     }
-  }, [currentPage, currentPageHighlightBoxes, selectedId]);
+  }, [currentPage, currentPageHighlightBoxes, selectedId, zoom]);
 
   useEffect(() => {
     drawLiveCanvas();
   }, [drawLiveCanvas]);
+
+  // Dynamically re-render current PDF page via PDF.js at zoomed Retina pixels so text stays 100% razor-sharp!
+  useEffect(() => {
+    if (!currentPage?.baseImageId) return;
+    const baseId = currentPage.baseImageId;
+    const pdfEntry = pdfPagesMapRef.current.get(baseId);
+    if (!pdfEntry) return;
+
+    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const rot = currentPage.rotationDeg ?? 0;
+    const unrotatedW = rot === 90 || rot === 270 ? currentPage.height : currentPage.width;
+    const unrotatedH = rot === 90 || rot === 270 ? currentPage.width : currentPage.height;
+    const targetScale = computeCanvasBackingScale(unrotatedW, unrotatedH, zoom, dpr, 6144);
+    const cached = pdfHiResCacheRef.current.get(baseId);
+
+    // Re-render whenever we need higher detail (>5% more scale) or first crisp zoom
+    if (cached && cached.scale >= targetScale - 0.05) {
+      return;
+    }
+
+    let cancelled = false;
+    let activeTask: { promise: Promise<void>; cancel?: () => void } | null = null;
+
+    const timer = setTimeout(async () => {
+      if (cancelled) return;
+      try {
+        const viewport = pdfEntry.pdfPage.getViewport({
+          scale: pdfEntry.logicalPdfScale * targetScale,
+        });
+        const hiCanvas = document.createElement('canvas');
+        hiCanvas.width = Math.max(1, Math.round(unrotatedW * targetScale));
+        hiCanvas.height = Math.max(1, Math.round(unrotatedH * targetScale));
+        const hiCtx = hiCanvas.getContext('2d');
+        if (!hiCtx) return;
+
+        hiCtx.fillStyle = '#FFFFFF';
+        hiCtx.fillRect(0, 0, hiCanvas.width, hiCanvas.height);
+
+        activeTask = pdfEntry.pdfPage.render({
+          canvas: hiCanvas,
+          canvasContext: hiCtx,
+          viewport,
+        });
+        await activeTask.promise;
+        if (cancelled) return;
+
+        pdfHiResCacheRef.current.set(baseId, { scale: targetScale, canvas: hiCanvas });
+        drawLiveCanvas();
+      } catch {
+        // Cancelled or interrupted render when zooming rapidly — harmless
+      }
+    }, 65);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      if (activeTask?.cancel) {
+        try {
+          activeTask.cancel();
+        } catch {
+          // ignore
+        }
+      }
+    };
+  }, [currentPage?.baseImageId, currentPage?.height, currentPage?.rotationDeg, currentPage?.width, drawLiveCanvas, zoom]);
 
   // Generate crisp low-overhead page thumbnails for sidebar & Manage Pages modal
   useEffect(() => {
@@ -527,9 +621,20 @@ export function PdfImageAnnotator() {
           // Non-fatal if PDF has no text layer
         }
 
-        const img = await canvasToHtmlImage(offCanvas);
         const baseId = createAnnotationId('pdfpg');
-        imageMapRef.current.set(baseId, img);
+        imageMapRef.current.set(baseId, offCanvas);
+        pdfPagesMapRef.current.set(baseId, {
+          pdfPage: page as unknown as {
+            getViewport: (opts: { scale: number }) => { width: number; height: number; transform: number[] };
+            render: (opts: {
+              canvas: HTMLCanvasElement;
+              canvasContext: CanvasRenderingContext2D;
+              viewport: unknown;
+            }) => { promise: Promise<void>; cancel?: () => void };
+          },
+          logicalPdfScale: targetScale,
+        });
+        void canvasToHtmlImage; // keep helper cleanly unused if unneeded
 
         parsedPages.push({
           id: createAnnotationId('page'),
@@ -857,8 +962,10 @@ export function PdfImageAnnotator() {
   const getCanvasPoint = (e: React.PointerEvent<HTMLCanvasElement>): Point => {
     const canvas = canvasRef.current!;
     const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / Math.max(1, rect.width);
-    const scaleY = canvas.height / Math.max(1, rect.height);
+    const logicalW = currentPage?.width || canvas.width;
+    const logicalH = currentPage?.height || canvas.height;
+    const scaleX = logicalW / Math.max(1, rect.width);
+    const scaleY = logicalH / Math.max(1, rect.height);
     return {
       x: (e.clientX - rect.left) * scaleX,
       y: (e.clientY - rect.top) * scaleY,
@@ -1255,8 +1362,8 @@ export function PdfImageAnnotator() {
     const canvas = canvasRef.current!;
     const rect = canvas.getBoundingClientRect();
     const pt = {
-      x: ((e.clientX - rect.left) * canvas.width) / Math.max(1, rect.width),
-      y: ((e.clientY - rect.top) * canvas.height) / Math.max(1, rect.height),
+      x: ((e.clientX - rect.left) * currentPage.width) / Math.max(1, rect.width),
+      y: ((e.clientY - rect.top) * currentPage.height) / Math.max(1, rect.height),
     };
     const hit = findTopmostHitElement(currentPage.elements, pt, 12);
     if (hit && (hit.type === 'text' || hit.type === 'callout' || hit.type === 'note')) {

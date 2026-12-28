@@ -273,7 +273,24 @@ export function createAnnotationId(prefix = 'ann'): string {
 }
 
 export function clampZoom(zoom: number): number {
-  return Math.min(3.0, Math.max(0.2, Math.round(zoom * 100) / 100));
+  return Math.min(4.0, Math.max(0.2, Math.round(zoom * 100) / 100));
+}
+
+/**
+ * Computes optimal physical backing-store scale factor for crystal-sharp HiDPI + zoomed rendering.
+ */
+export function computeCanvasBackingScale(
+  logicalW: number,
+  logicalH: number,
+  zoom: number,
+  devicePixelRatio = 1,
+  maxCanvasPixels = 6144
+): number {
+  const safeDpr = Math.max(1, Math.min(2.5, devicePixelRatio || 1));
+  const desired = Math.max(1, zoom * safeDpr);
+  const maxDim = Math.max(1, logicalW, logicalH);
+  const capByDim = Math.max(1, maxCanvasPixels / maxDim);
+  return Math.max(1, Math.min(4.0, desired, capByDim));
 }
 
 export function normalizeBox(box: BoundingBox): BoundingBox {
@@ -943,13 +960,23 @@ function applyPixelateRegion(
 ) {
   const rx = Math.max(0, Math.round(x));
   const ry = Math.max(0, Math.round(y));
-  const rw = Math.min(ctx.canvas.width - rx, Math.round(width));
-  const rh = Math.min(ctx.canvas.height - ry, Math.round(height));
+  const rw = Math.max(0, Math.round(width));
+  const rh = Math.max(0, Math.round(height));
   if (rw <= 2 || rh <= 2) return;
 
-  const blockSize = Math.max(10, Math.round(Math.min(rw, rh) / 7));
-  const smallW = Math.max(2, Math.ceil(rw / blockSize));
-  const smallH = Math.max(2, Math.ceil(rh / blockSize));
+  const transform = typeof ctx.getTransform === 'function' ? ctx.getTransform() : { a: 1, d: 1 };
+  const scaleX = Math.max(0.1, Math.abs(transform.a || 1));
+  const scaleY = Math.max(0.1, Math.abs(transform.d || 1));
+
+  const srcX = Math.max(0, Math.round(rx * scaleX));
+  const srcY = Math.max(0, Math.round(ry * scaleY));
+  const srcW = Math.min(ctx.canvas.width - srcX, Math.round(rw * scaleX));
+  const srcH = Math.min(ctx.canvas.height - srcY, Math.round(rh * scaleY));
+  if (srcW <= 2 || srcH <= 2) return;
+
+  const blockSize = Math.max(10, Math.round(Math.min(srcW, srcH) / 7));
+  const smallW = Math.max(2, Math.ceil(srcW / blockSize));
+  const smallH = Math.max(2, Math.ceil(srcH / blockSize));
 
   const tempCanvas = document.createElement('canvas');
   tempCanvas.width = smallW;
@@ -957,7 +984,7 @@ function applyPixelateRegion(
   const tCtx = tempCanvas.getContext('2d');
   if (!tCtx) return;
 
-  tCtx.drawImage(ctx.canvas, rx, ry, rw, rh, 0, 0, smallW, smallH);
+  tCtx.drawImage(ctx.canvas, srcX, srcY, srcW, srcH, 0, 0, smallW, smallH);
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(tempCanvas, 0, 0, smallW, smallH, rx, ry, rw, rh);
@@ -970,7 +997,7 @@ function applyPixelateRegion(
 export function drawAnnotationElement(
   ctx: CanvasRenderingContext2D,
   el: AnnotationElement,
-  imageMap: Map<string, HTMLImageElement>
+  imageMap: Map<string, CanvasImageSource>
 ) {
   ctx.save();
   ctx.globalAlpha = el.opacity ?? 1;
@@ -1303,32 +1330,39 @@ export function drawAnnotationElement(
  */
 export function renderAnnotatedPageToCanvas(
   page: AnnotatedPage,
-  imageMap: Map<string, HTMLImageElement>,
+  imageMap: Map<string, CanvasImageSource>,
   selectedElementId?: string | null,
   draftElement?: AnnotationElement | null,
-  highlightBoxes?: BoundingBox[]
+  highlightBoxes?: BoundingBox[],
+  backingScale = 1
 ): HTMLCanvasElement {
+  const safeScale = Math.max(1, backingScale);
+  const logicalW = Math.max(1, Math.round(page.width));
+  const logicalH = Math.max(1, Math.round(page.height));
   const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(page.width));
-  canvas.height = Math.max(1, Math.round(page.height));
+  canvas.width = Math.max(1, Math.round(logicalW * safeScale));
+  canvas.height = Math.max(1, Math.round(logicalH * safeScale));
   const ctx = canvas.getContext('2d')!;
+  ctx.setTransform(safeScale, 0, 0, safeScale, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
 
   ctx.fillStyle = page.backgroundColor || '#FFFFFF';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillRect(0, 0, logicalW, logicalH);
 
   if (page.baseImageId) {
     const baseImg = imageMap.get(page.baseImageId);
     if (baseImg) {
       const rot = page.rotationDeg ?? 0;
       if (rot === 0) {
-        ctx.drawImage(baseImg, 0, 0, canvas.width, canvas.height);
+        ctx.drawImage(baseImg, 0, 0, logicalW, logicalH);
       } else {
         ctx.save();
-        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.translate(logicalW / 2, logicalH / 2);
         ctx.rotate((rot * Math.PI) / 180);
         const swap = rot === 90 || rot === 270;
-        const dw = swap ? canvas.height : canvas.width;
-        const dh = swap ? canvas.width : canvas.height;
+        const dw = swap ? logicalH : logicalW;
+        const dh = swap ? logicalW : logicalH;
         ctx.drawImage(baseImg, -dw / 2, -dh / 2, dw, dh);
         ctx.restore();
       }
@@ -1396,7 +1430,7 @@ export function drawSelectionChrome(ctx: CanvasRenderingContext2D, el: Annotatio
  */
 export async function exportAnnotatedPagesToPdfBytes(
   pages: AnnotatedPage[],
-  imageMap: Map<string, HTMLImageElement>
+  imageMap: Map<string, CanvasImageSource>
 ): Promise<Uint8Array> {
   const canvases = pages.map((pg) => renderAnnotatedPageToCanvas(pg, imageMap, null, null));
   return await createMultiPagePdfFromCanvasPages(canvases, 150);
@@ -1407,7 +1441,7 @@ export async function exportAnnotatedPagesToPdfBytes(
  */
 export async function exportAnnotatedPageToImageBlob(
   page: AnnotatedPage,
-  imageMap: Map<string, HTMLImageElement>,
+  imageMap: Map<string, CanvasImageSource>,
   format: 'png' | 'jpg' = 'png'
 ): Promise<Blob> {
   const canvas = renderAnnotatedPageToCanvas(page, imageMap, null, null);
@@ -1426,7 +1460,7 @@ export async function exportAnnotatedPageToImageBlob(
  */
 export async function exportAnnotatedPagesToZipBlob(
   pages: AnnotatedPage[],
-  imageMap: Map<string, HTMLImageElement>
+  imageMap: Map<string, CanvasImageSource>
 ): Promise<Blob> {
   const files: Record<string, Uint8Array> = {};
   for (let i = 0; i < pages.length; i++) {
