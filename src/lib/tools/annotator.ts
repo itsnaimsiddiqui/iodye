@@ -1412,24 +1412,31 @@ export function renderAnnotatedPageToCanvas(
 
 /**
  * Draws the interactive selection outline & corner handles onto an already-rendered canvas.
+ * Scales stroke & handle size inversely by `viewZoom` so dots/lines never bloat when zoomed in.
  */
-export function drawSelectionChrome(ctx: CanvasRenderingContext2D, el: AnnotationElement) {
+export function drawSelectionChrome(
+  ctx: CanvasRenderingContext2D,
+  el: AnnotationElement,
+  viewZoom = 1
+) {
   ctx.save();
   const bounds = getElementBounds(el);
+  const invScale = 1 / Math.max(0.25, viewZoom);
 
   ctx.strokeStyle = '#0EA5E9';
-  ctx.lineWidth = 2;
-  ctx.setLineDash([6, 4]);
-  ctx.strokeRect(bounds.x - 4, bounds.y - 4, bounds.width + 8, bounds.height + 8);
+  ctx.lineWidth = 1.25 * invScale;
+  ctx.setLineDash([5 * invScale, 3.5 * invScale]);
+  ctx.strokeRect(bounds.x, bounds.y, bounds.width, bounds.height);
   ctx.setLineDash([]);
 
+  const handleRadius = 4.5 * invScale;
   const handles = getResizeHandles(el);
   for (const h of handles) {
     ctx.fillStyle = '#FFFFFF';
     ctx.strokeStyle = '#0284C7';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.5 * invScale;
     ctx.beginPath();
-    ctx.arc(h.x, h.y, 6.5, 0, Math.PI * 2);
+    ctx.arc(h.x, h.y, handleRadius, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }

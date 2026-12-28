@@ -476,9 +476,9 @@ export function PdfImageAnnotator() {
 
     if (selectedId && !activeDrag?.draftElement) {
       const sel = currentPage.elements.find((e) => e.id === selectedId);
-      if (sel) drawSelectionChrome(ctx, sel);
+      if (sel) drawSelectionChrome(ctx, sel, zoom);
     } else if (selectedId && activeDrag?.elementId === selectedId && activeDrag.draftElement) {
-      drawSelectionChrome(ctx, activeDrag.draftElement);
+      drawSelectionChrome(ctx, activeDrag.draftElement, zoom);
     }
   }, [currentPage, currentPageHighlightBoxes, selectedId, zoom]);
 
@@ -1196,7 +1196,7 @@ export function PdfImageAnnotator() {
 
     // 1. Check active resize handle on already-selected element
     if (selectedElement && !selectedElement.locked) {
-      const handle = hitTestHandle(selectedElement, pt, 14 / Math.max(0.35, zoom));
+      const handle = hitTestHandle(selectedElement, pt, 10 / Math.max(0.25, zoom));
       if (handle) {
         dragRef.current = {
           mode: 'resize',
@@ -2646,19 +2646,42 @@ export function PdfImageAnnotator() {
                 {selectedElement.borderWidth > 0 && (
                   <div className="flex flex-wrap items-center gap-2 pl-2 border-l border-slate-200 dark:border-slate-700">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[11px] text-slate-400">
-                        Width ({selectedElement.borderWidth}px)
-                      </span>
+                      <span className="text-[11px] text-slate-400">Width</span>
                       <input
                         type="range"
-                        min={1}
+                        min={0.2}
                         max={24}
+                        step={0.1}
                         value={selectedElement.borderWidth}
                         onChange={(e) =>
-                          updateElementById(selectedElement.id, { borderWidth: Number(e.target.value) }, false)
+                          updateElementById(
+                            selectedElement.id,
+                            { borderWidth: Math.round(Number(e.target.value) * 10) / 10 },
+                            false
+                          )
                         }
-                        className="w-16 accent-emerald-600 cursor-pointer"
+                        className="w-20 accent-emerald-600 cursor-pointer"
                       />
+                      <input
+                        type="number"
+                        min={0.1}
+                        max={24}
+                        step={0.1}
+                        value={Number(selectedElement.borderWidth.toFixed(1))}
+                        onChange={(e) => {
+                          const v = parseFloat(e.target.value);
+                          if (!Number.isNaN(v)) {
+                            updateElementById(
+                              selectedElement.id,
+                              { borderWidth: Math.max(0.1, Math.min(24, Math.round(v * 10) / 10)) },
+                              false
+                            );
+                          }
+                        }}
+                        className="w-14 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-mono text-slate-700 dark:text-slate-200"
+                        title="Exact frame width in px (e.g. 0.5, 0.6, 0.7)"
+                      />
+                      <span className="text-[10px] text-slate-400">px</span>
                     </div>
                     <div className="flex items-center gap-1">
                       <span className="text-[11px] text-slate-400">Color</span>

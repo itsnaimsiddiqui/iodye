@@ -848,7 +848,7 @@ export async function exportVectorEditedPdfBytes(
                 y: destH,
                 scale: ptPerPx,
                 borderColor: toPdfRgb(el.borderColor),
-                borderWidth: Math.max(0.5, el.borderWidth * ptPerPx),
+                borderWidth: Math.max(0.15, el.borderWidth * ptPerPx),
                 borderOpacity: elOpacity,
               });
             }
