@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeft, Briefcase, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { CvBuilderStudio } from '@/components/tools/cv-builder/CvBuilderStudio';
+import { ToolFullscreenWrapper } from '@/components/tools/ToolFullscreenWrapper';
 import { getToolById } from '@/lib/registry';
 import { createToolMetadata, TOOL_FAQS, buildToolJsonLd } from '@/lib/seo';
 import { JsonLd } from '@/components/seo/JsonLd';
@@ -77,7 +78,9 @@ export default function CvResumeBuilderPage() {
         </header>
 
         {/* Interactive Split-Screen Studio */}
-        <CvBuilderStudio />
+        <ToolFullscreenWrapper title="CV, Resume & Wedding Biodata Maker" badge="Split-Screen Studio">
+          <CvBuilderStudio />
+        </ToolFullscreenWrapper>
 
         {/* Rich Semantic SEO Content Sections */}
         <section className="pt-10 border-t border-slate-200 dark:border-slate-800 space-y-10 text-sm">

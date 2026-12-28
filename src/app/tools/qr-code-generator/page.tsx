@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeft, QrCode as QrIcon, CheckCircle2 } from 'lucide-react';
 import { QrCodeGenerator } from '@/components/tools/QrCodeGenerator';
+import { ToolFullscreenWrapper } from '@/components/tools/ToolFullscreenWrapper';
 import { getToolById } from '@/lib/registry';
 import { createToolMetadata, TOOL_FAQS, buildToolJsonLd } from '@/lib/seo';
 import { JsonLd } from '@/components/seo/JsonLd';
@@ -66,7 +67,9 @@ export default function QrCodeGeneratorPage() {
         </div>
 
         {/* QR Code Generator Component */}
-        <QrCodeGenerator />
+        <ToolFullscreenWrapper title="QR Code Generator">
+          <QrCodeGenerator />
+        </ToolFullscreenWrapper>
 
         {/* Informational / SEO Section */}
         <div className="pt-12 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-8 text-sm">

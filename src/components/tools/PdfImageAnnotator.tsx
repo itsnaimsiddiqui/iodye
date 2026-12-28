@@ -1785,7 +1785,12 @@ export function PdfImageAnnotator() {
 
   return (
     <div
-      className="w-full space-y-4"
+      ref={studioRef}
+      className={
+        isFullscreen
+          ? 'fixed inset-0 z-[45] w-screen h-screen bg-white dark:bg-slate-950 flex flex-col overflow-hidden'
+          : 'w-full space-y-4'
+      }
       onDragOver={(e) => {
         e.preventDefault();
         setIsDraggingFile(true);
@@ -1832,11 +1837,24 @@ export function PdfImageAnnotator() {
       {pages.length === 0 ? (
         <div
           className={`relative rounded-3xl border-2 border-dashed p-8 sm:p-12 text-center transition-all bg-white dark:bg-slate-900/90 shadow-xs ${
+            isFullscreen ? 'flex-1 m-4 sm:m-6 flex flex-col justify-center overflow-y-auto' : ''
+          } ${
             isDraggingFile
               ? 'border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/30 scale-[1.005]'
               : 'border-slate-300 dark:border-slate-700'
           }`}
         >
+          <div className="flex justify-end mb-4 sm:mb-0 sm:absolute sm:top-5 sm:right-5">
+            <button
+              type="button"
+              onClick={() => void toggleFullscreen()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-emerald-500 text-xs font-medium text-slate-700 dark:text-slate-200 transition cursor-pointer"
+              title={isFullscreen ? 'Exit Full Screen (F / Esc)' : 'Full Screen Studio (F)'}
+            >
+              {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Expand className="w-3.5 h-3.5 text-emerald-600" />}
+              <span>{isFullscreen ? 'Exit Full Screen' : 'Full Screen'}</span>
+            </button>
+          </div>
           <div className="max-w-2xl mx-auto space-y-6">
             <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 flex items-center justify-center mx-auto">
               <Sparkles className="w-8 h-8" />
@@ -1900,10 +1918,9 @@ export function PdfImageAnnotator() {
       ) : (
         /* Full PDFServices-Inspired Studio Container */
         <div
-          ref={studioRef}
           className={
             isFullscreen
-              ? 'fixed inset-0 z-50 w-screen h-screen bg-white dark:bg-slate-950 flex flex-col overflow-hidden'
+              ? 'flex-1 min-h-0 bg-white dark:bg-slate-950 flex flex-col overflow-hidden'
               : 'rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-sm overflow-hidden flex flex-col'
           }
         >

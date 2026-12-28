@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeft, Video, CheckCircle2 } from 'lucide-react';
 import { ScreenRecorder } from '@/components/tools/ScreenRecorder';
+import { ToolFullscreenWrapper } from '@/components/tools/ToolFullscreenWrapper';
 import { getToolById } from '@/lib/registry';
 import { createToolMetadata, TOOL_FAQS, buildToolJsonLd } from '@/lib/seo';
 import { JsonLd } from '@/components/seo/JsonLd';
@@ -67,7 +68,9 @@ export default function ScreenRecorderPage() {
         </div>
 
         {/* Screen Recorder Component */}
-        <ScreenRecorder />
+        <ToolFullscreenWrapper title="Screen Recorder" allowNativeFullscreen={false}>
+          <ScreenRecorder />
+        </ToolFullscreenWrapper>
 
         {/* Informational / SEO Section */}
         <div className="pt-12 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-8 text-sm">

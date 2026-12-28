@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeft, Keyboard, CheckCircle2 } from 'lucide-react';
 import { TypingTest } from '@/components/tools/TypingTest';
+import { ToolFullscreenWrapper } from '@/components/tools/ToolFullscreenWrapper';
 import { getToolById } from '@/lib/registry';
 import { createToolMetadata, TOOL_FAQS, buildToolJsonLd } from '@/lib/seo';
 import { JsonLd } from '@/components/seo/JsonLd';
@@ -68,7 +69,9 @@ export default function TypingTestPage() {
         </div>
 
         {/* Interactive Typing Arena */}
-        <TypingTest />
+        <ToolFullscreenWrapper title="Typing Speed Test" badge="Distraction-Free Arena">
+          <TypingTest />
+        </ToolFullscreenWrapper>
 
         {/* Informational / SEO Section */}
         <div className="pt-10 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-8 text-sm">

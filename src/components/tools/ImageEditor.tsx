@@ -417,10 +417,32 @@ export function ImageEditor() {
   };
 
   return (
-    <div className="w-full max-w-5xl mx-auto space-y-6">
+    <div
+      ref={studioRef}
+      className={
+        isFullscreen
+          ? 'fixed inset-0 z-[45] w-screen h-screen overflow-y-auto bg-slate-50 dark:bg-slate-950 p-4 sm:p-6 space-y-5'
+          : 'w-full max-w-5xl mx-auto space-y-6'
+      }
+    >
       {/* 1. Upload View (when no image is loaded) */}
       {!imageElement ? (
-        <div className="bg-white dark:bg-slate-900 border-2 border-dashed border-slate-300 dark:border-slate-800 rounded-3xl p-8 sm:p-12 text-center transition-all hover:border-brand-500/50 shadow-xs">
+        <div
+          className={`relative bg-white dark:bg-slate-900 border-2 border-dashed border-slate-300 dark:border-slate-800 rounded-3xl p-8 sm:p-12 text-center transition-all hover:border-brand-500/50 shadow-xs ${
+            isFullscreen ? 'min-h-[calc(100vh-3rem)] flex flex-col justify-center' : ''
+          }`}
+        >
+          <div className="flex justify-end mb-4 sm:mb-0 sm:absolute sm:top-5 sm:right-5">
+            <button
+              type="button"
+              onClick={() => void toggleFullscreen()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-brand-500 text-xs font-medium text-slate-700 dark:text-slate-200 transition cursor-pointer"
+              title={isFullscreen ? 'Exit Full Screen (Esc)' : 'Full Screen Workspace'}
+            >
+              {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Expand className="w-3.5 h-3.5 text-brand-500" />}
+              <span>{isFullscreen ? 'Exit Full Screen' : 'Full Screen'}</span>
+            </button>
+          </div>
           <input
             ref={fileInputRef}
             type="file"
@@ -490,14 +512,7 @@ export function ImageEditor() {
         </div>
       ) : (
         /* 2. Full Active Editor View */
-        <div
-          ref={studioRef}
-          className={
-            isFullscreen
-              ? 'fixed inset-0 z-50 w-screen h-screen overflow-y-auto bg-slate-50 dark:bg-slate-950 p-4 sm:p-6 space-y-5'
-              : 'space-y-6'
-          }
-        >
+        <div className={isFullscreen ? 'space-y-5' : 'space-y-6'}>
           {/* Top Info Bar */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-3">
