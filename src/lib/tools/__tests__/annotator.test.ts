@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   AnnotationElement,
+  AnnotatedPage,
   getElementBounds,
   hitTestElement,
   findTopmostHitElement,
@@ -8,6 +9,11 @@ import {
   moveElement,
   reorderElement,
   getNextCalloutNumber,
+  rotatePageState,
+  duplicatePageAt,
+  movePageIndex,
+  deletePagesByIds,
+  getElementDisplayName,
   clampZoom,
   normalizeBox,
 } from '../annotator';
@@ -165,5 +171,116 @@ describe('Annotate & Markup Engine', () => {
     expect(boundsWithLabel.width).toBeGreaterThan(boundsNoLabel.width);
     expect(clampZoom(5)).toBe(3.0);
     expect(clampZoom(0.05)).toBe(0.2);
+  });
+
+  it('supports stamps, sticky notes, highlight boxes, and whiteout cover elements', () => {
+    const stamp: AnnotationElement = {
+      id: 'st1',
+      type: 'stamp',
+      x: 100,
+      y: 200,
+      width: 240,
+      height: 80,
+      label: 'APPROVED',
+      color: '#15803D',
+      filled: false,
+    };
+    const note: AnnotationElement = {
+      id: 'nt1',
+      type: 'note',
+      x: 400,
+      y: 120,
+      width: 200,
+      height: 140,
+      text: 'Please review clause 3',
+      color: '#FEF08A',
+    };
+    const whiteout: AnnotationElement = {
+      id: 'wh1',
+      type: 'redact',
+      x: 50,
+      y: 50,
+      width: 120,
+      height: 30,
+      mode: 'whiteout',
+      color: '#FFFFFF',
+    };
+    const hlBox: AnnotationElement = {
+      id: 'hb1',
+      type: 'highlight-box',
+      x: 20,
+      y: 20,
+      width: 180,
+      height: 24,
+      color: '#FACC15',
+    };
+
+    expect(hitTestElement(stamp, { x: 200, y: 240 })).toBe(true);
+    expect(hitTestElement(note, { x: 450, y: 180 })).toBe(true);
+    expect(hitTestElement(hlBox, { x: 100, y: 30 })).toBe(true);
+    expect(getElementDisplayName(stamp)).toBe('Stamp: APPROVED');
+    expect(getElementDisplayName(whiteout)).toBe('Whiteout Cover');
+    expect(getElementDisplayName(hlBox)).toBe('Text Highlight');
+  });
+
+  it('rotates pages cleanly with element coordinates and organizes pages safely', () => {
+    const p1: AnnotatedPage = {
+      id: 'p1',
+      pageNumber: 1,
+      width: 1000,
+      height: 800,
+      backgroundColor: '#FFFFFF',
+      rotationDeg: 0,
+      elements: [
+        {
+          id: 'box1',
+          type: 'rect',
+          x: 100,
+          y: 50,
+          width: 200,
+          height: 100,
+          color: '#EF4444',
+          strokeWidth: 4,
+          fillOpacity: 0,
+          cornerRadius: 4,
+        },
+      ],
+    };
+
+    const rotatedCw = rotatePageState(p1, 90);
+    expect(rotatedCw.width).toBe(800);
+    expect(rotatedCw.height).toBe(1000);
+    expect(rotatedCw.rotationDeg).toBe(90);
+    if (rotatedCw.elements[0].type === 'rect') {
+      expect(rotatedCw.elements[0]).toMatchObject({
+        x: 650, // 800 - (50 + 100)
+        y: 100,
+        width: 100,
+        height: 200,
+      });
+    }
+
+    const rotatedBack = rotatePageState(rotatedCw, -90);
+    expect(rotatedBack.width).toBe(1000);
+    expect(rotatedBack.height).toBe(800);
+    expect(rotatedBack.rotationDeg).toBe(0);
+    if (rotatedBack.elements[0].type === 'rect') {
+      expect(rotatedBack.elements[0]).toMatchObject({ x: 100, y: 50, width: 200, height: 100 });
+    }
+
+    const duped = duplicatePageAt([p1], 0);
+    expect(duped).toHaveLength(2);
+    expect(duped[1].pageNumber).toBe(2);
+    expect(duped[1].id).not.toBe(p1.id);
+
+    const moved = movePageIndex(duped, 0, 1);
+    expect(moved[0].id).toBe(duped[1].id);
+    expect(moved[0].pageNumber).toBe(1);
+
+    const deleted = deletePagesByIds(moved, new Set([duped[1].id]));
+    expect(deleted).toHaveLength(1);
+    expect(deleted[0].id).toBe(p1.id);
+    // Refuses to delete last remaining page
+    expect(deletePagesByIds(deleted, new Set([p1.id]))).toHaveLength(1);
   });
 });

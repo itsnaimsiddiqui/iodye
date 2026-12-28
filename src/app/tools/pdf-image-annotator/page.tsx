@@ -8,21 +8,23 @@ import { JsonLd } from '@/components/seo/JsonLd';
 import { ToolFaqSection } from '@/components/seo/ToolFaqSection';
 
 export const metadata: Metadata = createToolMetadata({
-  pageTitle: 'Annotate & Markup — Edit PDF & Pictures with Shapes & Overlays',
+  pageTitle: 'PDF Editor & Markup — Edit, Sign, Merge, Split, Stamp & Annotate PDFs',
   description:
-    'Free, private online PDF & image annotation studio. Draw arrows, rectangles, circles, step callouts, text notes, highlighter, blur sensitive info, or overlay another picture and mark across both — all on your device.',
-  ogTitle: 'Annotate & Markup — Visual Feedback Studio for PDF & Pictures | iodye',
+    'Free, private online PDF editor and image markup studio. Add styled text, sign documents, whiteout or blur text, apply stamps, search PDFs, merge/split/rotate pages, or overlay pictures and annotate across both locally.',
+  ogTitle: 'PDF Editor & Markup Studio — Edit, Sign & Organize PDFs Privately | iodye',
   ogDescription:
-    'Open multi-page PDFs or images, place overlay pictures on top, add arrows, boxes, numbered step callouts, text, and blur redactions — 100% locally in your browser.',
+    'Edit PDFs & images in your browser with zero paywalls: styled text, signatures, rubber stamps, whiteout/blur, Manage Pages (merge/split/rotate), and overlay images.',
   route: '/tools/pdf-image-annotator',
   keywords: [
+    'pdf editor online',
+    'edit pdf free',
+    'sign pdf online',
+    'merge pdf',
+    'split pdf',
+    'whiteout pdf',
     'pdf annotator',
     'image annotator',
-    'markup pdf online',
-    'draw on image',
-    'screenshot feedback tool',
-    'overlay image and annotate',
-    'add arrows to pdf',
+    'add stamp to pdf',
     'blur screenshot online',
   ],
 });
@@ -44,23 +46,23 @@ export default function PdfImageAnnotatorPage() {
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Back to iodye Chat</span>
           </Link>
-          <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-            PDF &amp; Image Studio
+          <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/70">
+            Edit • Sign • Merge • Split
           </span>
         </div>
 
         {/* Header */}
         <div className="space-y-2">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-brand-500/10 dark:bg-brand-500/20 flex items-center justify-center text-brand-600 dark:text-brand-400">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 dark:bg-emerald-500/20 flex items-center justify-center text-emerald-700 dark:text-emerald-400">
               <PenTool className="w-5 h-5" />
             </div>
             <div>
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                Annotate &amp; Markup Studio
+                PDF Editor &amp; Markup Studio
               </h1>
               <p className="text-sm text-slate-500 dark:text-slate-400">
-                Mark up PDFs and pictures with shapes, step callouts, blur redactions, or overlay another image and annotate over both.
+                Edit PDFs &amp; pictures with text, e-signatures, stamps, whiteout/blur, page merge/split/rotate, and picture overlays — 100% locally.
               </p>
             </div>
           </div>
@@ -73,12 +75,12 @@ export default function PdfImageAnnotatorPage() {
         <div className="pt-10 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-8 text-sm">
           <div className="space-y-3">
             <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              Built for Fast Visual Instructions &amp; Design Feedback
+              All-In-One PDF Editor Without Uploads or Subscription Paywalls
             </h2>
             <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-              Instead of juggling separate tools to crop screenshots, combine reference pictures, and draw arrows,
-              iodye gives you a single non-destructive layered canvas. Every shape, step badge, text card,
-              redaction box, and overlaid picture stays editable until you export.
+              Edit documents cleanly inside a unified studio: add formatted text with Helvetica, Georgia, Courier,
+              or Times New Roman fonts, sign electronically by drawing, typing, or uploading your signature,
+              stamp approvals, whiteout unwanted text, search across every PDF page, and organize pages without uploading anything.
             </p>
             <ul className="space-y-2 pt-1">
               {tool?.features.map((feature) => (
@@ -92,21 +94,21 @@ export default function PdfImageAnnotatorPage() {
 
           <div className="space-y-3">
             <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              How to Overlay Two Images &amp; Mark Over Both
+              Quick Workflows: Sign, Merge, Split &amp; Overlay Pictures
             </h2>
             <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-              1. Open any PDF page or picture (or paste directly with <code className="font-mono text-xs">Ctrl+V</code> / <code className="font-mono text-xs">Cmd+V</code>).
+              1. <strong>Sign &amp; Whiteout:</strong> Use <strong>Whiteout</strong> to cover old values, type clean updated text, then click <strong>Sign</strong> to draw or type your signature and reuse it anytime.
             </p>
             <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-              2. Click <strong>+ Place Picture</strong> (or drag/paste another screenshot) to add a second image on top, resize its corners, and adjust opacity or rounded borders.
+              2. <strong>Merge, Split &amp; Rotate:</strong> Click <strong>Manage Pages</strong> to merge additional PDFs, rotate sideways scans, reorder thumbnails, or split selected pages into a separate PDF.
             </p>
             <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-              3. Use <strong>Arrow</strong>, <strong>Step Callout</strong>, <strong>Box</strong>, or <strong>Text</strong> right across both pictures — then copy to clipboard or export as PDF/PNG.
+              3. <strong>Overlay Two Pictures:</strong> Click <strong>+ Picture</strong> (or press <code className="font-mono text-xs">Ctrl+V</code>) to stack another screenshot on top and mark arrows or numbered steps across both.
             </p>
           </div>
         </div>
 
-        <ToolFaqSection toolName={tool?.name || 'Annotate & Markup'} faqs={faqs} />
+        <ToolFaqSection toolName={tool?.name || 'PDF Editor & Markup'} faqs={faqs} />
       </div>
     </div>
   );

@@ -47,7 +47,7 @@ describe('Tool Registry', () => {
 
     const annotator = getToolById('pdf-image-annotator');
     expect(annotator).toBeDefined();
-    expect(annotator?.name).toBe('Annotate & Markup');
+    expect(annotator?.name).toBe('PDF Editor & Markup');
 
     const typingTest = getToolById('typing-test');
     expect(typingTest).toBeDefined();
@@ -193,9 +193,12 @@ describe('Discovery Engine', () => {
     }
   });
 
-  it('matches Annotate & Markup queries for PDFs, shapes, overlays, and redaction', () => {
+  it('matches PDF Editor & Markup queries for editing, signing, merging, splitting, and overlays', () => {
     const queries = [
       'annotate pdf with arrows and text',
+      'edit pdf online and add signature',
+      'merge pdf or split pages',
+      'whiteout sensitive text in pdf',
       'draw boxes on my screenshot for feedback',
       'overlay picture on image and mark both',
       'blur sensitive info in a pdf',

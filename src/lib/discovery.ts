@@ -317,7 +317,16 @@ export function scoreTool(query: string, tool: Tool): MatchResult {
       tokens.includes('highlighter') ||
       tokens.includes('redact') ||
       tokens.includes('redaction') ||
-      ((tokens.includes('mark') ||
+      tokens.includes('whiteout') ||
+      tokens.includes('signature') ||
+      tokens.includes('esign') ||
+      ((tokens.includes('edit') ||
+        tokens.includes('sign') ||
+        tokens.includes('merge') ||
+        tokens.includes('split') ||
+        tokens.includes('rotate') ||
+        tokens.includes('stamp') ||
+        tokens.includes('mark') ||
         tokens.includes('draw') ||
         tokens.includes('arrow') ||
         tokens.includes('arrows') ||
@@ -334,8 +343,8 @@ export function scoreTool(query: string, tool: Tool): MatchResult {
           tokens.includes('photo') ||
           tokens.includes('screenshot')))
     ) {
-      score += 65;
-      matchedTerms.add('annotate & markup PDF/image');
+      score += 70;
+      matchedTerms.add('edit, sign, merge & annotate PDF/image');
     }
   } else if (tool.id === 'typing-test') {
     if (
@@ -696,7 +705,7 @@ export function discoverTools(query: string): DiscoveryResponse {
     } else if (topMatch.tool.id === 'favicon-generator') {
       replyText = `${prefix}Try our **Favicon Generator** to create multi-size \`favicon.ico\`, Apple Touch icons, \`site.webmanifest\`, and a ready-to-use ZIP package on your device.`;
     } else if (topMatch.tool.id === 'pdf-image-annotator') {
-      replyText = `${prefix}Try **Annotate & Markup** to open PDFs or pictures, place overlay images, draw arrows/shapes/step callouts, blur sensitive details, and export cleanly on your device.`;
+      replyText = `${prefix}Try our **PDF Editor & Markup** studio to edit, sign, stamp, whiteout/blur, merge, split, rotate PDF pages, or overlay pictures and annotate cleanly on your device.`;
     } else if (topMatch.tool.id === 'typing-test') {
       replyText = `${prefix}Try our **Typing Speed Test** to measure your WPM, accuracy, speed consistency chart, and weakest keys with words, quotes, code snippets, or custom text.`;
     } else if (topMatch.tool.id === 'cv-resume-builder') {

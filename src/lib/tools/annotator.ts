@@ -1,15 +1,21 @@
-import { createMultiPagePdfFromJpegs } from './file-converter';
+import { zipSync } from 'fflate';
+import { createMultiPagePdfFromCanvasPages } from './file-converter';
 
 export type AnnotationToolType =
   | 'select'
+  | 'pan'
   | 'arrow'
   | 'rect'
   | 'ellipse'
   | 'line'
   | 'pen'
   | 'highlighter'
+  | 'eraser'
+  | 'highlight-box'
   | 'text'
   | 'callout'
+  | 'stamp'
+  | 'note'
   | 'redact'
   | 'image-overlay';
 
@@ -72,6 +78,15 @@ export interface EllipseAnnotation extends BaseAnnotation {
   fillOpacity: number;
 }
 
+export interface HighlightBoxAnnotation extends BaseAnnotation {
+  type: 'highlight-box';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  color: string;
+}
+
 export interface LineArrowAnnotation extends BaseAnnotation {
   type: 'arrow' | 'line';
   x1: number;
@@ -99,7 +114,10 @@ export interface TextAnnotation extends BaseAnnotation {
   text: string;
   color: string;
   fontSize: number;
+  fontFamily?: string;
   bold: boolean;
+  italic?: boolean;
+  align?: 'left' | 'center' | 'right';
   bgColor: string;
   bgOpacity: number;
 }
@@ -115,13 +133,35 @@ export interface CalloutAnnotation extends BaseAnnotation {
   textColor: string;
 }
 
+export interface StampAnnotation extends BaseAnnotation {
+  type: 'stamp';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  label: string;
+  sublabel?: string;
+  color: string;
+  filled?: boolean;
+}
+
+export interface StickyNoteAnnotation extends BaseAnnotation {
+  type: 'note';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  text: string;
+  color: string;
+}
+
 export interface RedactAnnotation extends BaseAnnotation {
   type: 'redact';
   x: number;
   y: number;
   width: number;
   height: number;
-  mode: 'pixelate' | 'solid';
+  mode: 'whiteout' | 'pixelate' | 'solid';
   color: string;
 }
 
@@ -144,12 +184,23 @@ export interface ImageOverlayAnnotation extends BaseAnnotation {
 export type AnnotationElement =
   | RectAnnotation
   | EllipseAnnotation
+  | HighlightBoxAnnotation
   | LineArrowAnnotation
   | FreehandAnnotation
   | TextAnnotation
   | CalloutAnnotation
+  | StampAnnotation
+  | StickyNoteAnnotation
   | RedactAnnotation
   | ImageOverlayAnnotation;
+
+export interface PdfSearchRun {
+  str: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 export interface AnnotatedPage {
   id: string;
@@ -158,8 +209,21 @@ export interface AnnotatedPage {
   height: number;
   backgroundColor: string;
   baseImageId?: string;
+  rotationDeg?: 0 | 90 | 180 | 270;
+  searchRuns?: PdfSearchRun[];
   elements: AnnotationElement[];
 }
+
+export const PDF_TEXT_FONT_FAMILIES = [
+  { label: 'Helvetica / Sans', value: 'Helvetica, Arial, system-ui, sans-serif' },
+  { label: 'Arial', value: 'Arial, Helvetica, sans-serif' },
+  { label: 'Times New Roman', value: '"Times New Roman", Times, Georgia, serif' },
+  { label: 'Georgia', value: 'Georgia, serif' },
+  { label: 'Courier Mono', value: '"Courier New", Courier, monospace' },
+  { label: 'Verdana', value: 'Verdana, Geneva, sans-serif' },
+  { label: 'Trebuchet', value: '"Trebuchet MS", sans-serif' },
+  { label: 'Impact', value: 'Impact, Charcoal, sans-serif' },
+];
 
 export const FEEDBACK_COLOR_PRESETS = [
   { name: 'Alert Red', value: '#EF4444' },
@@ -176,6 +240,29 @@ export const HIGHLIGHTER_COLOR_PRESETS = [
   { name: 'Lime', value: '#4ADE80' },
   { name: 'Cyan', value: '#38BDF8' },
   { name: 'Pink', value: '#F472B6' },
+];
+
+export const PRESET_STAMPS: Array<{ label: string; color: string; category: 'approval' | 'status' | 'action' }> = [
+  { label: 'APPROVED', color: '#15803D', category: 'approval' },
+  { label: 'NOT APPROVED', color: '#B91C1C', category: 'approval' },
+  { label: 'ACCEPTED', color: '#047857', category: 'approval' },
+  { label: 'REJECTED', color: '#DC2626', category: 'approval' },
+  { label: 'VERIFIED', color: '#0369A1', category: 'approval' },
+  { label: 'COMPLETED', color: '#0D9488', category: 'status' },
+  { label: 'DRAFT', color: '#475569', category: 'status' },
+  { label: 'FINAL', color: '#1D4ED8', category: 'status' },
+  { label: 'REVISED', color: '#7C3AED', category: 'status' },
+  { label: 'PAID', color: '#15803D', category: 'status' },
+  { label: 'CONFIDENTIAL', color: '#B91C1C', category: 'status' },
+  { label: 'TOP SECRET', color: '#991B1B', category: 'status' },
+  { label: 'VOID', color: '#DC2626', category: 'status' },
+  { label: 'EXPIRED', color: '#B45309', category: 'status' },
+  { label: 'SIGN HERE', color: '#0284C7', category: 'action' },
+  { label: 'INITIAL HERE', color: '#0284C7', category: 'action' },
+  { label: 'FOR COMMENT', color: '#D97706', category: 'action' },
+  { label: 'INFORMATION ONLY', color: '#334155', category: 'action' },
+  { label: 'WITNESS', color: '#0F172A', category: 'action' },
+  { label: 'FOR PUBLIC RELEASE', color: '#047857', category: 'action' },
 ];
 
 export function createAnnotationId(prefix = 'ann'): string {
@@ -201,13 +288,16 @@ export function normalizeBox(box: BoundingBox): BoundingBox {
 }
 
 /**
- * Computes the axis-aligned bounding box for any annotation or overlaid image element.
+ * Computes the axis-aligned bounding box for any annotation, stamp, note, or overlaid image.
  */
 export function getElementBounds(el: AnnotationElement): BoundingBox {
   switch (el.type) {
     case 'rect':
     case 'ellipse':
+    case 'highlight-box':
     case 'text':
+    case 'stamp':
+    case 'note':
     case 'redact':
     case 'image-overlay':
       return normalizeBox({ x: el.x, y: el.y, width: el.width, height: el.height });
@@ -276,7 +366,10 @@ export function hitTestElement(el: AnnotationElement, point: Point, tolerance = 
   switch (el.type) {
     case 'line':
     case 'arrow':
-      return distToSegment(point, { x: el.x1, y: el.y1 }, { x: el.x2, y: el.y2 }) <= tolerance + el.strokeWidth / 2;
+      return (
+        distToSegment(point, { x: el.x1, y: el.y1 }, { x: el.x2, y: el.y2 }) <=
+        tolerance + el.strokeWidth / 2
+      );
 
     case 'pen':
     case 'highlighter': {
@@ -338,7 +431,10 @@ export function hitTestElement(el: AnnotationElement, point: Point, tolerance = 
       );
     }
 
+    case 'highlight-box':
     case 'text':
+    case 'stamp':
+    case 'note':
     case 'redact':
     case 'image-overlay': {
       const b = normalizeBox({ x: el.x, y: el.y, width: el.width, height: el.height });
@@ -418,8 +514,11 @@ export function moveElement(el: AnnotationElement, dx: number, dy: number): Anno
   switch (el.type) {
     case 'rect':
     case 'ellipse':
+    case 'highlight-box':
     case 'text':
     case 'callout':
+    case 'stamp':
+    case 'note':
     case 'redact':
     case 'image-overlay':
       return { ...el, x: el.x + dx, y: el.y + dy };
@@ -458,7 +557,10 @@ export function applyElementResize(
   if (
     original.type !== 'rect' &&
     original.type !== 'ellipse' &&
+    original.type !== 'highlight-box' &&
     original.type !== 'text' &&
+    original.type !== 'stamp' &&
+    original.type !== 'note' &&
     original.type !== 'redact' &&
     original.type !== 'image-overlay'
   ) {
@@ -472,7 +574,7 @@ export function applyElementResize(
     height: original.height,
   });
   let { x, y, width, height } = base;
-  const minSize = 18;
+  const minSize = 16;
 
   if (handle.includes('e')) {
     width = Math.max(minSize, base.width + deltaX);
@@ -557,20 +659,161 @@ export function getElementDisplayName(el: AnnotationElement): string {
     case 'line':
       return 'Line';
     case 'rect':
-      return 'Rectangle';
+      return 'Box / Rect';
     case 'ellipse':
       return 'Circle / Oval';
+    case 'highlight-box':
+      return 'Text Highlight';
     case 'pen':
-      return 'Freehand Pen';
+      return 'Marker Stroke';
     case 'highlighter':
-      return 'Highlighter';
+      return 'Free Highlighter';
     case 'text':
-      return el.text.trim() ? `Text: ${el.text.trim().slice(0, 18)}` : 'Text Note';
+      return el.text.trim() ? `Text: ${el.text.trim().slice(0, 18)}` : 'Text Box';
+    case 'stamp':
+      return `Stamp: ${el.label}`;
+    case 'note':
+      return el.text.trim() ? `Note: ${el.text.trim().slice(0, 16)}` : 'Sticky Note';
     case 'callout':
       return `Step #${el.number}${el.label ? `: ${el.label.slice(0, 14)}` : ''}`;
     case 'redact':
-      return el.mode === 'pixelate' ? 'Blur / Pixelate' : 'Solid Redact';
+      return el.mode === 'whiteout'
+        ? 'Whiteout Cover'
+        : el.mode === 'pixelate'
+        ? 'Blur / Pixelate'
+        : 'Solid Blackout';
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/*                       Page Organization State Helpers                      */
+/* -------------------------------------------------------------------------- */
+
+export function renumberPages(pages: AnnotatedPage[]): AnnotatedPage[] {
+  return pages.map((p, idx) => ({ ...p, pageNumber: idx + 1 }));
+}
+
+function rotatePointInPage(pt: Point, oldW: number, oldH: number, deltaDeg: 90 | -90): Point {
+  if (deltaDeg === 90) {
+    return { x: oldH - pt.y, y: pt.x };
+  }
+  return { x: pt.y, y: oldW - pt.x };
+}
+
+function rotateBoxInPage(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  oldW: number,
+  oldH: number,
+  deltaDeg: 90 | -90
+): BoundingBox {
+  const b = normalizeBox({ x, y, width, height });
+  if (deltaDeg === 90) {
+    return {
+      x: oldH - (b.y + b.height),
+      y: b.x,
+      width: b.height,
+      height: b.width,
+    };
+  }
+  return {
+    x: b.y,
+    y: oldW - (b.x + b.width),
+    width: b.height,
+    height: b.width,
+  };
+}
+
+/**
+ * Rotates a page cleanly by +90 (clockwise) or -90 (counter-clockwise) degrees,
+ * transforming page dimensions and element positions consistently.
+ */
+export function rotatePageState(page: AnnotatedPage, deltaDeg: 90 | -90): AnnotatedPage {
+  const prevRot = page.rotationDeg ?? 0;
+  const nextRot = (((prevRot + deltaDeg) % 360) + 360) % 360 as 0 | 90 | 180 | 270;
+  const oldW = page.width;
+  const oldH = page.height;
+
+  const rotatedElements: AnnotationElement[] = page.elements.map((el) => {
+    switch (el.type) {
+      case 'rect':
+      case 'ellipse':
+      case 'highlight-box':
+      case 'text':
+      case 'stamp':
+      case 'note':
+      case 'redact':
+      case 'image-overlay': {
+        const nb = rotateBoxInPage(el.x, el.y, el.width, el.height, oldW, oldH, deltaDeg);
+        return { ...el, ...nb };
+      }
+      case 'arrow':
+      case 'line': {
+        const p1 = rotatePointInPage({ x: el.x1, y: el.y1 }, oldW, oldH, deltaDeg);
+        const p2 = rotatePointInPage({ x: el.x2, y: el.y2 }, oldW, oldH, deltaDeg);
+        return { ...el, x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y };
+      }
+      case 'pen':
+      case 'highlighter':
+        return {
+          ...el,
+          points: el.points.map((p) => rotatePointInPage(p, oldW, oldH, deltaDeg)),
+        };
+      case 'callout': {
+        const np = rotatePointInPage({ x: el.x, y: el.y }, oldW, oldH, deltaDeg);
+        return { ...el, x: np.x, y: np.y };
+      }
+    }
+  });
+
+  return {
+    ...page,
+    width: oldH,
+    height: oldW,
+    rotationDeg: nextRot,
+    elements: rotatedElements,
+  };
+}
+
+export function duplicatePageAt(pages: AnnotatedPage[], index: number): AnnotatedPage[] {
+  const src = pages[index];
+  if (!src) return pages;
+  const cloned: AnnotatedPage = {
+    ...src,
+    id: createAnnotationId('page'),
+    elements: src.elements.map((el) => ({ ...el, id: createAnnotationId(el.type) })),
+  };
+  const next = [...pages];
+  next.splice(index + 1, 0, cloned);
+  return renumberPages(next);
+}
+
+export function movePageIndex(
+  pages: AnnotatedPage[],
+  fromIdx: number,
+  toIdx: number
+): AnnotatedPage[] {
+  if (
+    fromIdx < 0 ||
+    fromIdx >= pages.length ||
+    toIdx < 0 ||
+    toIdx >= pages.length ||
+    fromIdx === toIdx
+  ) {
+    return pages;
+  }
+  const copy = [...pages];
+  const [item] = copy.splice(fromIdx, 1);
+  copy.splice(toIdx, 0, item);
+  return renumberPages(copy);
+}
+
+export function deletePagesByIds(pages: AnnotatedPage[], idsToDelete: Set<string>): AnnotatedPage[] {
+  const remaining = pages.filter((p) => !idsToDelete.has(p.id));
+  if (remaining.length === 0) return pages; // Keep at least 1 page safely
+  return renumberPages(remaining);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -722,7 +965,7 @@ function applyPixelateRegion(
 }
 
 /**
- * Draws an individual annotation or overlaid image onto the 2D canvas context.
+ * Draws an individual annotation, stamp, sticky note, or overlaid image onto the 2D canvas context.
  */
 export function drawAnnotationElement(
   ctx: CanvasRenderingContext2D,
@@ -801,6 +1044,18 @@ export function drawAnnotationElement(
       break;
     }
 
+    case 'highlight-box': {
+      const b = normalizeBox({ x: el.x, y: el.y, width: el.width, height: el.height });
+      ctx.save();
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.globalAlpha = (el.opacity ?? 1) * 0.45;
+      ctx.fillStyle = el.color;
+      drawRoundedRectPath(ctx, b.x, b.y, b.width, b.height, 4);
+      ctx.fill();
+      ctx.restore();
+      break;
+    }
+
     case 'line': {
       ctx.strokeStyle = el.color;
       ctx.lineWidth = el.strokeWidth;
@@ -850,18 +1105,24 @@ export function drawAnnotationElement(
     }
 
     case 'highlighter': {
-      ctx.globalAlpha = (el.opacity ?? 1) * 0.36;
+      ctx.save();
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.globalAlpha = (el.opacity ?? 1) * 0.42;
       ctx.strokeStyle = el.color;
-      ctx.lineWidth = Math.max(14, el.strokeWidth * 3.2);
+      ctx.lineWidth = Math.max(16, el.strokeWidth * 3.5);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       drawFreehandSmooth(ctx, el.points);
+      ctx.restore();
       break;
     }
 
     case 'redact': {
       const b = normalizeBox({ x: el.x, y: el.y, width: el.width, height: el.height });
-      if (el.mode === 'pixelate') {
+      if (el.mode === 'whiteout') {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(b.x, b.y, b.width, b.height);
+      } else if (el.mode === 'pixelate') {
         applyPixelateRegion(ctx, b.x, b.y, b.width, b.height);
         ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
         ctx.lineWidth = 1;
@@ -877,7 +1138,8 @@ export function drawAnnotationElement(
       const b = normalizeBox({ x: el.x, y: el.y, width: el.width, height: el.height });
       const padX = 12;
       const padY = 8;
-      const font = `${el.bold ? '700' : '500'} ${el.fontSize}px system-ui, -apple-system, sans-serif`;
+      const family = el.fontFamily || 'Helvetica, Arial, system-ui, sans-serif';
+      const font = `${el.italic ? 'italic ' : ''}${el.bold ? '700' : '500'} ${el.fontSize}px ${family}`;
       ctx.font = font;
       const lines = wrapTextLines(ctx, el.text || 'Text note', b.width - padX * 2);
       const lineHeight = el.fontSize * 1.32;
@@ -887,17 +1149,101 @@ export function drawAnnotationElement(
         ctx.fillStyle = hexToRgba(el.bgColor, el.bgOpacity);
         drawRoundedRectPath(ctx, b.x, b.y, b.width, renderedH, 8);
         ctx.fill();
-        ctx.strokeStyle = hexToRgba(el.color, 0.25);
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
+        if (el.bgColor.toUpperCase() !== '#FFFFFF') {
+          ctx.strokeStyle = hexToRgba(el.color, 0.25);
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
       }
 
       ctx.fillStyle = el.color;
       ctx.textBaseline = 'top';
+      const align = el.align || 'left';
+      ctx.textAlign = align;
+      const textX =
+        align === 'center'
+          ? b.x + b.width / 2
+          : align === 'right'
+          ? b.x + b.width - padX
+          : b.x + padX;
+
       let cursorY = b.y + padY;
       for (const ln of lines) {
-        ctx.fillText(ln, b.x + padX, cursorY);
+        ctx.fillText(ln, textX, cursorY);
         cursorY += lineHeight;
+      }
+      break;
+    }
+
+    case 'stamp': {
+      const b = normalizeBox({ x: el.x, y: el.y, width: el.width, height: el.height });
+      ctx.fillStyle = el.filled ? el.color : hexToRgba(el.color, 0.08);
+      drawRoundedRectPath(ctx, b.x, b.y, b.width, b.height, 10);
+      ctx.fill();
+
+      ctx.strokeStyle = el.color;
+      ctx.lineWidth = Math.max(3, Math.round(b.height * 0.065));
+      drawRoundedRectPath(ctx, b.x, b.y, b.width, b.height, 10);
+      ctx.stroke();
+
+      // Inner hairline seal border
+      ctx.lineWidth = 1.2;
+      drawRoundedRectPath(ctx, b.x + 6, b.y + 6, Math.max(4, b.width - 12), Math.max(4, b.height - 12), 6);
+      ctx.stroke();
+
+      const mainFontSize = Math.max(14, Math.min(Math.round(b.height * 0.42), Math.round((b.width * 1.15) / Math.max(4, el.label.length))));
+      ctx.fillStyle = el.filled ? '#FFFFFF' : el.color;
+      ctx.font = `800 ${mainFontSize}px system-ui, -apple-system, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(
+        el.label.toUpperCase(),
+        b.x + b.width / 2,
+        el.sublabel ? b.y + b.height * 0.42 : b.y + b.height / 2 + 1
+      );
+
+      if (el.sublabel) {
+        const subFontSize = Math.max(10, Math.round(mainFontSize * 0.52));
+        ctx.font = `600 ${subFontSize}px system-ui, -apple-system, sans-serif`;
+        ctx.fillText(el.sublabel, b.x + b.width / 2, b.y + b.height * 0.74);
+      }
+      break;
+    }
+
+    case 'note': {
+      const b = normalizeBox({ x: el.x, y: el.y, width: el.width, height: el.height });
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.2)';
+      ctx.shadowBlur = 14;
+      ctx.shadowOffsetY = 4;
+
+      ctx.fillStyle = el.color || '#FEF08A';
+      drawRoundedRectPath(ctx, b.x, b.y, b.width, b.height, 10);
+      ctx.fill();
+
+      ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.16)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Top sticky note header strip
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.08)';
+      ctx.fillRect(b.x, b.y, b.width, 26);
+
+      ctx.fillStyle = '#0F172A';
+      ctx.font = '700 12px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('NOTE', b.x + 12, b.y + 13);
+
+      const fontSize = Math.max(14, Math.min(20, Math.round(b.width * 0.075)));
+      ctx.font = `500 ${fontSize}px system-ui, -apple-system, sans-serif`;
+      ctx.textBaseline = 'top';
+      const lines = wrapTextLines(ctx, el.text || 'Sticky feedback note...', b.width - 24);
+      let cy = b.y + 36;
+      for (const ln of lines) {
+        if (cy + fontSize > b.y + b.height - 8) break;
+        ctx.fillText(ln, b.x + 12, cy);
+        cy += fontSize * 1.32;
       }
       break;
     }
@@ -953,13 +1299,14 @@ export function drawAnnotationElement(
 }
 
 /**
- * Renders a single AnnotatedPage (base PDF page/image + overlaid images + markups) cleanly to an HTMLCanvasElement.
+ * Draws the page base (respecting rotationDeg) + all annotation elements onto a canvas.
  */
 export function renderAnnotatedPageToCanvas(
   page: AnnotatedPage,
   imageMap: Map<string, HTMLImageElement>,
   selectedElementId?: string | null,
-  draftElement?: AnnotationElement | null
+  draftElement?: AnnotationElement | null,
+  highlightBoxes?: BoundingBox[]
 ): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(page.width));
@@ -972,8 +1319,32 @@ export function renderAnnotatedPageToCanvas(
   if (page.baseImageId) {
     const baseImg = imageMap.get(page.baseImageId);
     if (baseImg) {
-      ctx.drawImage(baseImg, 0, 0, canvas.width, canvas.height);
+      const rot = page.rotationDeg ?? 0;
+      if (rot === 0) {
+        ctx.drawImage(baseImg, 0, 0, canvas.width, canvas.height);
+      } else {
+        ctx.save();
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.rotate((rot * Math.PI) / 180);
+        const swap = rot === 90 || rot === 270;
+        const dw = swap ? canvas.height : canvas.width;
+        const dh = swap ? canvas.width : canvas.height;
+        ctx.drawImage(baseImg, -dw / 2, -dh / 2, dw, dh);
+        ctx.restore();
+      }
     }
+  }
+
+  if (highlightBoxes && highlightBoxes.length > 0) {
+    ctx.save();
+    for (const hb of highlightBoxes) {
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.45)';
+      ctx.strokeStyle = '#EAB308';
+      ctx.lineWidth = 2;
+      ctx.fillRect(hb.x - 3, hb.y - 3, hb.width + 6, hb.height + 6);
+      ctx.strokeRect(hb.x - 3, hb.y - 3, hb.width + 6, hb.height + 6);
+    }
+    ctx.restore();
   }
 
   for (const el of page.elements) {
@@ -1021,36 +1392,18 @@ export function drawSelectionChrome(ctx: CanvasRenderingContext2D, el: Annotatio
 }
 
 /**
- * Exports all annotated pages into a crisp multi-page PDF binary without uploading anything.
+ * Exports all annotated pages into a crisp lossless (/FlateDecode) multi-page PDF binary.
  */
 export async function exportAnnotatedPagesToPdfBytes(
   pages: AnnotatedPage[],
   imageMap: Map<string, HTMLImageElement>
 ): Promise<Uint8Array> {
-  const jpegPages: Array<{ jpegBytes: Uint8Array; width: number; height: number }> = [];
-
-  for (const page of pages) {
-    const canvas = renderAnnotatedPageToCanvas(page, imageMap, null, null);
-    const jpegBlob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(
-        (b) => (b ? resolve(b) : reject(new Error('Failed to encode annotated page to JPEG.'))),
-        'image/jpeg',
-        0.92
-      );
-    });
-    const jpegBytes = new Uint8Array(await jpegBlob.arrayBuffer());
-    jpegPages.push({
-      jpegBytes,
-      width: canvas.width,
-      height: canvas.height,
-    });
-  }
-
-  return createMultiPagePdfFromJpegs(jpegPages);
+  const canvases = pages.map((pg) => renderAnnotatedPageToCanvas(pg, imageMap, null, null));
+  return await createMultiPagePdfFromCanvasPages(canvases, 150);
 }
 
 /**
- * Renders the current page cleanly to PNG or JPG Blob.
+ * Renders a single page cleanly to PNG or JPG Blob.
  */
 export async function exportAnnotatedPageToImageBlob(
   page: AnnotatedPage,
@@ -1063,7 +1416,25 @@ export async function exportAnnotatedPageToImageBlob(
     canvas.toBlob(
       (b) => (b ? resolve(b) : reject(new Error('Image export failed.'))),
       mime,
-      format === 'jpg' ? 0.94 : undefined
+      format === 'jpg' ? 0.95 : undefined
     );
   });
+}
+
+/**
+ * Exports every annotated page cleanly as PNG images inside a single ZIP archive.
+ */
+export async function exportAnnotatedPagesToZipBlob(
+  pages: AnnotatedPage[],
+  imageMap: Map<string, HTMLImageElement>
+): Promise<Blob> {
+  const files: Record<string, Uint8Array> = {};
+  for (let i = 0; i < pages.length; i++) {
+    const blob = await exportAnnotatedPageToImageBlob(pages[i], imageMap, 'png');
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const padded = String(i + 1).padStart(2, '0');
+    files[`page-${padded}.png`] = bytes;
+  }
+  const zipped = zipSync(files, { level: 0 });
+  return new Blob([zipped.buffer as ArrayBuffer], { type: 'application/zip' });
 }

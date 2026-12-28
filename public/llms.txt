@@ -8,7 +8,7 @@
 - Chat-first discovery at https://iodye.com/ and full directory at https://iodye.com/tools/.
 
 ## Available Tools
-- **Annotate & Markup Studio** (https://iodye.com/tools/pdf-image-annotator/): Mark up multi-page PDFs and images with arrows, boxes, numbered step callouts, highlights, blur/pixelate redactions, and overlaid pictures; export as PDF or PNG.
+- **PDF Editor & Markup Studio** (https://iodye.com/tools/pdf-image-annotator/): Edit, sign (draw/type/upload), stamp, whiteout/blur, search, merge/split/rotate multi-page PDFs and images, and overlay pictures; export as lossless PDF, PNG, JPG, or ZIP.
 - **File Converter** (https://iodye.com/tools/file-converter/): Lossless client-side conversion between DOCX, PDF, PPTX, XLSX, JSON, CSV, TSV, YAML, XML, Markdown, HTML, TXT, and images.
 - **Image Editor** (https://iodye.com/tools/image-editor/): Crop, rotate, color-enhance, convert PNG/JPG/WebP, and compress images to exact target sizes such as 50KB or 1MB.
 - **Screen Recorder** (https://iodye.com/tools/screen-recorder/): Record screen, application window, or browser tab in 1080p/4K with system audio and microphone, zero watermarks.

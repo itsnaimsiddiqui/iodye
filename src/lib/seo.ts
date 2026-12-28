@@ -104,14 +104,19 @@ export const TOOL_FAQS: Record<string, ToolFaqItem[]> = {
   ],
   'pdf-image-annotator': [
     {
-      question: 'Can I place a second image on top of a PDF or photo and draw marks over both?',
+      question: 'Can I sign, whiteout text, merge, split, and rotate PDFs for free?',
       answer:
-        'Yes. Open your base PDF or image, click "+ Place Picture" (or paste with Ctrl+V / Cmd+V) to overlay another screenshot, resize or style it, and draw arrows, boxes, step callouts, or text directly across both layers.',
+        'Yes. Open any PDF to add formatted text, draw/type/upload e-signatures, apply approval stamps, whiteout or blur sensitive lines, search text, and open Manage Pages to merge another PDF, rotate 90°, duplicate, reorder, or split selected pages — with zero subscription walls.',
     },
     {
-      question: 'Can I blur sensitive details and export multi-page annotated PDFs?',
+      question: 'Can I place a second image on top of a PDF or photo and draw marks over both?',
       answer:
-        'Yes. Use the Blur / Redact tool to pixelate or black out sensitive information, navigate across PDF pages, and export every page cleanly as a multi-page PDF, PNG, or copy to clipboard.',
+        'Yes. Click "+ Picture" (or paste with Ctrl+V / Cmd+V) to overlay another screenshot, resize or style it, and draw arrows, boxes, step callouts, sticky notes, or text directly across both layers.',
+    },
+    {
+      question: 'Are my confidential PDFs uploaded to any server?',
+      answer:
+        'Never. Unlike cloud PDF editors, all rendering, searching, signing, page merging/splitting, and PDF/PNG/ZIP exporting happen 100% locally inside your browser memory.',
     },
   ],
   'typing-test': [

@@ -1,14 +1,16 @@
 'use client';
 
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   MousePointer2,
+  Hand,
   MoveUpRight,
   Square,
   Circle,
   Minus,
   Pencil,
   Highlighter,
+  Eraser,
   Type,
   Hash,
   EyeOff,
@@ -18,8 +20,6 @@ import {
   Redo2,
   ZoomIn,
   ZoomOut,
-  Download,
-  Copy,
   Check,
   Trash2,
   ArrowUp,
@@ -29,21 +29,36 @@ import {
   Layers,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Plus,
   FilePlus2,
   CopyPlus,
   X,
-  FileText,
   Sparkles,
+  PenTool,
+  Stamp,
+  StickyNote,
+  LayoutGrid,
+  Search,
+  Printer,
+  RotateCw,
+  FolderPlus,
+  Maximize2,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
 } from 'lucide-react';
 import {
   AnnotationToolType,
   AnnotationElement,
   AnnotatedPage,
+  BoundingBox,
   HandlePosition,
+  PdfSearchRun,
   Point,
   FEEDBACK_COLOR_PRESETS,
   HIGHLIGHTER_COLOR_PRESETS,
+  PDF_TEXT_FONT_FAMILIES,
   createAnnotationId,
   clampZoom,
   normalizeBox,
@@ -54,39 +69,39 @@ import {
   reorderElement,
   getNextCalloutNumber,
   getElementDisplayName,
+  rotatePageState,
+  duplicatePageAt,
+  movePageIndex,
+  deletePagesByIds,
+  renumberPages,
   drawAnnotationElement,
   drawSelectionChrome,
+  renderAnnotatedPageToCanvas,
   exportAnnotatedPagesToPdfBytes,
   exportAnnotatedPageToImageBlob,
+  exportAnnotatedPagesToZipBlob,
 } from '@/lib/tools/annotator';
 import { loadPdfDocument } from '@/lib/tools/office-converter';
+import { SignatureModal } from './annotator/SignatureModal';
+import { StampModal } from './annotator/StampModal';
+import { ManagePagesModal } from './annotator/ManagePagesModal';
+import { ExportModal, AnnotatorExportFormat } from './annotator/ExportModal';
 
 interface DragState {
-  mode: 'create' | 'move' | 'resize';
+  mode: 'create' | 'move' | 'resize' | 'pan' | 'erase';
   startPoint: Point;
+  clientStart?: Point;
+  scrollStart?: Point;
   elementId?: string;
   handle?: HandlePosition;
   originalElement?: AnnotationElement;
   draftElement?: AnnotationElement;
 }
 
-const TOOL_BUTTONS: Array<{
-  id: AnnotationToolType;
-  label: string;
-  shortcut: string;
-  icon: React.ComponentType<{ className?: string }>;
-}> = [
-  { id: 'select', label: 'Select / Move', shortcut: 'V', icon: MousePointer2 },
-  { id: 'arrow', label: 'Arrow', shortcut: 'A', icon: MoveUpRight },
-  { id: 'rect', label: 'Box / Rect', shortcut: 'R', icon: Square },
-  { id: 'ellipse', label: 'Circle / Oval', shortcut: 'O', icon: Circle },
-  { id: 'line', label: 'Line', shortcut: 'L', icon: Minus },
-  { id: 'text', label: 'Text Note', shortcut: 'T', icon: Type },
-  { id: 'callout', label: 'Step Callout', shortcut: 'C', icon: Hash },
-  { id: 'pen', label: 'Freehand Pen', shortcut: 'P', icon: Pencil },
-  { id: 'highlighter', label: 'Highlighter', shortcut: 'H', icon: Highlighter },
-  { id: 'redact', label: 'Blur / Redact', shortcut: 'B', icon: EyeOff },
-];
+interface SearchMatch {
+  pageIndex: number;
+  box: BoundingBox;
+}
 
 async function fileToHtmlImage(file: File | Blob): Promise<HTMLImageElement> {
   const url = URL.createObjectURL(file);
@@ -110,33 +125,68 @@ async function canvasToHtmlImage(canvas: HTMLCanvasElement): Promise<HTMLImageEl
   return await fileToHtmlImage(blob);
 }
 
+function downloadBlobFile(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function PdfImageAnnotator() {
   const [pages, setPages] = useState<AnnotatedPage[]>([]);
   const [currentPageIdx, setCurrentPageIdx] = useState(0);
-  const [sourceFileName, setSourceFileName] = useState('annotated-feedback');
+  const [sourceFileName, setSourceFileName] = useState('edited-document');
   const [sourceKind, setSourceKind] = useState<'empty' | 'pdf' | 'image' | 'board'>('empty');
 
   // Tool & style state
-  const [activeTool, setActiveTool] = useState<AnnotationToolType>('arrow');
+  const [activeTool, setActiveTool] = useState<AnnotationToolType>('select');
+  const [activeShapeTool, setActiveShapeTool] = useState<'arrow' | 'line' | 'rect' | 'ellipse'>('arrow');
+  const [shapesMenuOpen, setShapesMenuOpen] = useState(false);
+  const [addPagesMenuOpen, setAddPagesMenuOpen] = useState(false);
+
   const [activeColor, setActiveColor] = useState('#EF4444');
   const [highlighterColor, setHighlighterColor] = useState('#FACC15');
   const [strokeWidth, setStrokeWidth] = useState(4);
   const [fillTint, setFillTint] = useState(false);
   const [doubleHead, setDoubleHead] = useState(false);
-  const [fontSize, setFontSize] = useState(22);
-  const [textBold, setTextBold] = useState(true);
-  const [textBgMode, setTextBgMode] = useState<'white' | 'dark' | 'none'>('white');
-  const [redactMode, setRedactMode] = useState<'pixelate' | 'solid'>('pixelate');
 
-  // Selection, editing, undo/redo
+  // Rich Text controls (PDFServices-style)
+  const [fontSize, setFontSize] = useState(20);
+  const [fontFamily, setFontFamily] = useState(PDF_TEXT_FONT_FAMILIES[0].value);
+  const [textBold, setTextBold] = useState(false);
+  const [textItalic, setTextItalic] = useState(false);
+  const [textAlign, setTextAlign] = useState<'left' | 'center' | 'right'>('left');
+  const [textBgMode, setTextBgMode] = useState<'white' | 'dark' | 'none'>('none');
+
+  // Whiteout / Redact mode (default Whiteout for PDF editing)
+  const [redactMode, setRedactMode] = useState<'whiteout' | 'pixelate' | 'solid'>('whiteout');
+
+  // Selection, editing, undo/redo & UI panels
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
   const [editingDraftValue, setEditingDraftValue] = useState('');
   const [zoom, setZoom] = useState(1);
   const [keepAspectOnImageResize, setKeepAspectOnImageResize] = useState(true);
-  const [showLayersPanel, setShowLayersPanel] = useState(true);
+  const [showPagesRail, setShowPagesRail] = useState(true);
+  const [showLayersPanel, setShowLayersPanel] = useState(false);
+  const [thumbs, setThumbs] = useState<Record<string, string>>({});
 
-  // Undo / redo history snapshots of pages array
+  // Feature Modals
+  const [signModalOpen, setSignModalOpen] = useState(false);
+  const [stampModalOpen, setStampModalOpen] = useState(false);
+  const [managePagesOpen, setManagePagesOpen] = useState(false);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+
+  // In-PDF Text Search
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeMatchIdx, setActiveMatchIdx] = useState(0);
+
+  // Undo / redo history snapshots
   const [history, setHistory] = useState<AnnotatedPage[][]>([]);
   const [redoStack, setRedoStack] = useState<AnnotatedPage[][]>([]);
 
@@ -151,6 +201,7 @@ export function PdfImageAnnotator() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const baseFileInputRef = useRef<HTMLInputElement | null>(null);
+  const mergeFileInputRef = useRef<HTMLInputElement | null>(null);
   const overlayFileInputRef = useRef<HTMLInputElement | null>(null);
   const imageMapRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const dragRef = useRef<DragState | null>(null);
@@ -161,6 +212,54 @@ export function PdfImageAnnotator() {
   const currentPage = pages[currentPageIdx] ?? null;
   const selectedElement =
     currentPage?.elements.find((el) => el.id === selectedId) ?? null;
+
+  /* -------------------------------------------------------------------------- */
+  /*                           In-PDF Search Computation                        */
+  /* -------------------------------------------------------------------------- */
+
+  const searchMatches = useMemo<SearchMatch[]>(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    const found: SearchMatch[] = [];
+    pages.forEach((pg, pageIndex) => {
+      for (const run of pg.searchRuns || []) {
+        if (run.str.toLowerCase().includes(q)) {
+          found.push({
+            pageIndex,
+            box: { x: run.x, y: run.y, width: run.width, height: run.height },
+          });
+        }
+      }
+      for (const el of pg.elements) {
+        if (el.type === 'text' && el.text.toLowerCase().includes(q)) {
+          found.push({
+            pageIndex,
+            box: { x: el.x, y: el.y, width: el.width, height: el.height },
+          });
+        }
+      }
+    });
+    return found;
+  }, [pages, searchQuery]);
+
+  const currentPageHighlightBoxes = useMemo(() => {
+    if (!searchOpen || searchMatches.length === 0) return [];
+    return searchMatches
+      .filter((m) => m.pageIndex === currentPageIdx)
+      .map((m) => m.box);
+  }, [currentPageIdx, searchMatches, searchOpen]);
+
+  const jumpToSearchMatch = useCallback(
+    (nextIndex: number) => {
+      if (searchMatches.length === 0) return;
+      const wrapped = ((nextIndex % searchMatches.length) + searchMatches.length) % searchMatches.length;
+      setActiveMatchIdx(wrapped);
+      const match = searchMatches[wrapped];
+      setCurrentPageIdx(match.pageIndex);
+      setSelectedId(null);
+    },
+    [searchMatches]
+  );
 
   /* -------------------------------------------------------------------------- */
   /*                        History & Page Mutation Helpers                     */
@@ -184,6 +283,7 @@ export function PdfImageAnnotator() {
       const previous = h[h.length - 1];
       setRedoStack((r) => [...r, pagesRef.current]);
       setPages(previous);
+      setCurrentPageIdx((idx) => Math.min(idx, Math.max(0, previous.length - 1)));
       setSelectedId(null);
       setEditingTextId(null);
       return h.slice(0, -1);
@@ -196,6 +296,7 @@ export function PdfImageAnnotator() {
       const next = r[r.length - 1];
       setHistory((h) => [...h, pagesRef.current]);
       setPages(next);
+      setCurrentPageIdx((idx) => Math.min(idx, Math.max(0, next.length - 1)));
       setSelectedId(null);
       setEditingTextId(null);
       return r.slice(0, -1);
@@ -241,7 +342,11 @@ export function PdfImageAnnotator() {
 
   const duplicateSelectedElement = useCallback(() => {
     if (!selectedElement) return;
-    const clone = moveElement({ ...selectedElement, id: createAnnotationId(selectedElement.type) }, 24, 24);
+    const clone = moveElement(
+      { ...selectedElement, id: createAnnotationId(selectedElement.type) },
+      24,
+      24
+    );
     commitPagesWithHistory((prev) =>
       prev.map((pg, idx) =>
         idx !== currentPageIdx ? pg : { ...pg, elements: [...pg.elements, clone] }
@@ -251,7 +356,7 @@ export function PdfImageAnnotator() {
   }, [commitPagesWithHistory, currentPageIdx, selectedElement]);
 
   /* -------------------------------------------------------------------------- */
-  /*                           Auto Fit & Canvas Render                         */
+  /*                    Auto Fit, Live Canvas & Thumbnail Sync                  */
   /* -------------------------------------------------------------------------- */
 
   const fitZoomToPage = useCallback((pageWidth: number, pageHeight: number) => {
@@ -260,8 +365,8 @@ export function PdfImageAnnotator() {
       setZoom(pageWidth > 1200 ? 0.65 : 0.9);
       return;
     }
-    const availW = Math.max(320, container.clientWidth - 48);
-    const availH = Math.max(320, container.clientHeight - 48);
+    const availW = Math.max(300, container.clientWidth - 64);
+    const availH = Math.max(320, container.clientHeight - 64);
     const fit = Math.min(availW / pageWidth, availH / pageHeight, 1.0);
     setZoom(clampZoom(fit));
   }, []);
@@ -287,8 +392,32 @@ export function PdfImageAnnotator() {
     if (currentPage.baseImageId) {
       const baseImg = imageMapRef.current.get(currentPage.baseImageId);
       if (baseImg) {
-        ctx.drawImage(baseImg, 0, 0, canvas.width, canvas.height);
+        const rot = currentPage.rotationDeg ?? 0;
+        if (rot === 0) {
+          ctx.drawImage(baseImg, 0, 0, canvas.width, canvas.height);
+        } else {
+          ctx.save();
+          ctx.translate(canvas.width / 2, canvas.height / 2);
+          ctx.rotate((rot * Math.PI) / 180);
+          const swap = rot === 90 || rot === 270;
+          const dw = swap ? canvas.height : canvas.width;
+          const dh = swap ? canvas.width : canvas.height;
+          ctx.drawImage(baseImg, -dw / 2, -dh / 2, dw, dh);
+          ctx.restore();
+        }
       }
+    }
+
+    if (currentPageHighlightBoxes.length > 0) {
+      ctx.save();
+      for (const hb of currentPageHighlightBoxes) {
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.45)';
+        ctx.strokeStyle = '#EAB308';
+        ctx.lineWidth = 2;
+        ctx.fillRect(hb.x - 3, hb.y - 3, hb.width + 6, hb.height + 6);
+        ctx.strokeRect(hb.x - 3, hb.y - 3, hb.width + 6, hb.height + 6);
+      }
+      ctx.restore();
     }
 
     const activeDrag = dragRef.current;
@@ -310,100 +439,155 @@ export function PdfImageAnnotator() {
     } else if (selectedId && activeDrag?.elementId === selectedId && activeDrag.draftElement) {
       drawSelectionChrome(ctx, activeDrag.draftElement);
     }
-  }, [currentPage, selectedId]);
+  }, [currentPage, currentPageHighlightBoxes, selectedId]);
 
   useEffect(() => {
     drawLiveCanvas();
   }, [drawLiveCanvas]);
 
+  // Generate crisp low-overhead page thumbnails for sidebar & Manage Pages modal
+  useEffect(() => {
+    if (pages.length === 0) {
+      setThumbs({});
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      const nextThumbs: Record<string, string> = {};
+      for (const pg of pages) {
+        try {
+          const rendered = renderAnnotatedPageToCanvas(pg, imageMapRef.current, null, null);
+          const thumbW = 190;
+          const thumbH = Math.max(80, Math.round((rendered.height / Math.max(1, rendered.width)) * thumbW));
+          const small = document.createElement('canvas');
+          small.width = thumbW;
+          small.height = thumbH;
+          const sCtx = small.getContext('2d');
+          if (sCtx) {
+            sCtx.drawImage(rendered, 0, 0, thumbW, thumbH);
+            nextThumbs[pg.id] = small.toDataURL('image/jpeg', 0.78);
+          }
+        } catch {
+          // Safe fallback if canvas unreadable
+        }
+      }
+      setThumbs(nextThumbs);
+    }, 140);
+
+    return () => clearTimeout(timer);
+  }, [pages]);
+
   /* -------------------------------------------------------------------------- */
-  /*                     Load Base PDF / Image / Blank Board                    */
+  /*                   PDF / Image File Decoder (Open or Merge)                 */
   /* -------------------------------------------------------------------------- */
+
+  const decodeFileToPages = useCallback(async (file: File): Promise<AnnotatedPage[]> => {
+    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    if (isPdf) {
+      const pdfjsLib = await import('pdfjs-dist');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const pdf = await loadPdfDocument(bytes);
+      const parsedPages: AnnotatedPage[] = [];
+
+      for (let p = 1; p <= pdf.numPages; p++) {
+        setLoadingMsg(`Rendering PDF page ${p} of ${pdf.numPages}...`);
+        const page = await pdf.getPage(p);
+        const baseViewport = page.getViewport({ scale: 1 });
+        const targetScale = Math.min(2.2, Math.max(1.4, 1520 / Math.max(1, baseViewport.width)));
+        const viewport = page.getViewport({ scale: targetScale });
+
+        const offCanvas = document.createElement('canvas');
+        offCanvas.width = Math.round(viewport.width);
+        offCanvas.height = Math.round(viewport.height);
+        const ctx = offCanvas.getContext('2d')!;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, offCanvas.width, offCanvas.height);
+
+        await page.render({ canvas: offCanvas, canvasContext: ctx, viewport }).promise;
+
+        // Extract searchable PDF text coordinates for instant Search highlight
+        const searchRuns: PdfSearchRun[] = [];
+        try {
+          const textContent = await page.getTextContent();
+          for (const raw of textContent.items) {
+            if ('str' in raw && raw.str.trim() && Array.isArray(raw.transform)) {
+              const tx = pdfjsLib.Util.transform(viewport.transform, raw.transform);
+              const fontH = Math.max(10, Math.hypot(tx[2], tx[3]));
+              const w = Math.max(8, (raw.width || 10) * viewport.scale);
+              searchRuns.push({
+                str: raw.str,
+                x: tx[4],
+                y: tx[5] - fontH,
+                width: w,
+                height: fontH * 1.15,
+              });
+            }
+          }
+        } catch {
+          // Non-fatal if PDF has no text layer
+        }
+
+        const img = await canvasToHtmlImage(offCanvas);
+        const baseId = createAnnotationId('pdfpg');
+        imageMapRef.current.set(baseId, img);
+
+        parsedPages.push({
+          id: createAnnotationId('page'),
+          pageNumber: p,
+          width: offCanvas.width,
+          height: offCanvas.height,
+          backgroundColor: '#FFFFFF',
+          baseImageId: baseId,
+          rotationDeg: 0,
+          searchRuns,
+          elements: [],
+        });
+      }
+      return parsedPages;
+    }
+
+    if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|svg|bmp)$/i.test(file.name)) {
+      const img = await fileToHtmlImage(file);
+      const imgId = createAnnotationId('baseimg');
+      imageMapRef.current.set(imgId, img);
+
+      return [
+        {
+          id: createAnnotationId('page'),
+          pageNumber: 1,
+          width: Math.max(100, img.naturalWidth || img.width),
+          height: Math.max(100, img.naturalHeight || img.height),
+          backgroundColor: '#FFFFFF',
+          baseImageId: imgId,
+          rotationDeg: 0,
+          elements: [],
+        },
+      ];
+    }
+
+    throw new Error('Please select a PDF (.pdf) or an Image file (PNG, JPG, WebP, SVG).');
+  }, []);
 
   const loadBaseFile = useCallback(
     async (file: File) => {
       setErrorMsg(null);
       setIsLoading(true);
       setLoadingMsg(`Loading ${file.name}...`);
-
       try {
-        const cleanBase = file.name.replace(/\.[^.]+$/, '') || 'annotated-document';
-        const isPdf =
-          file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+        const cleanBase = file.name.replace(/\.[^.]+$/, '') || 'edited-document';
+        const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+        const decoded = await decodeFileToPages(file);
 
-        if (isPdf) {
-          const bytes = new Uint8Array(await file.arrayBuffer());
-          const pdf = await loadPdfDocument(bytes);
-          const loadedPages: AnnotatedPage[] = [];
-
-          for (let p = 1; p <= pdf.numPages; p++) {
-            setLoadingMsg(`Rendering PDF page ${p} of ${pdf.numPages}...`);
-            const page = await pdf.getPage(p);
-            const baseViewport = page.getViewport({ scale: 1 });
-            // Keep crisp ~1500-1800px width while staying snappy for huge pages
-            const targetScale = Math.min(2.0, Math.max(1.25, 1480 / Math.max(1, baseViewport.width)));
-            const viewport = page.getViewport({ scale: targetScale });
-
-            const offCanvas = document.createElement('canvas');
-            offCanvas.width = Math.round(viewport.width);
-            offCanvas.height = Math.round(viewport.height);
-            const ctx = offCanvas.getContext('2d')!;
-            ctx.fillStyle = '#FFFFFF';
-            ctx.fillRect(0, 0, offCanvas.width, offCanvas.height);
-
-            await page.render({ canvas: offCanvas, canvasContext: ctx, viewport }).promise;
-            const img = await canvasToHtmlImage(offCanvas);
-            const baseId = createAnnotationId('pdfpg');
-            imageMapRef.current.set(baseId, img);
-
-            loadedPages.push({
-              id: createAnnotationId('page'),
-              pageNumber: p,
-              width: offCanvas.width,
-              height: offCanvas.height,
-              backgroundColor: '#FFFFFF',
-              baseImageId: baseId,
-              elements: [],
-            });
-          }
-
-          setPages(loadedPages);
-          setCurrentPageIdx(0);
-          setSourceKind('pdf');
-          setSourceFileName(`${cleanBase}-annotated`);
-          setHistory([]);
-          setRedoStack([]);
-          setSelectedId(null);
-          setEditingTextId(null);
-          if (loadedPages[0]) {
-            setTimeout(() => fitZoomToPage(loadedPages[0].width, loadedPages[0].height), 40);
-          }
-        } else if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|svg|bmp)$/i.test(file.name)) {
-          const img = await fileToHtmlImage(file);
-          const imgId = createAnnotationId('baseimg');
-          imageMapRef.current.set(imgId, img);
-
-          const page: AnnotatedPage = {
-            id: createAnnotationId('page'),
-            pageNumber: 1,
-            width: Math.max(100, img.naturalWidth || img.width),
-            height: Math.max(100, img.naturalHeight || img.height),
-            backgroundColor: '#FFFFFF',
-            baseImageId: imgId,
-            elements: [],
-          };
-
-          setPages([page]);
-          setCurrentPageIdx(0);
-          setSourceKind('image');
-          setSourceFileName(`${cleanBase}-annotated`);
-          setHistory([]);
-          setRedoStack([]);
-          setSelectedId(null);
-          setEditingTextId(null);
-          setTimeout(() => fitZoomToPage(page.width, page.height), 40);
-        } else {
-          setErrorMsg('Please select a PDF (.pdf) or an Image file (PNG, JPG, WebP, SVG).');
+        setPages(renumberPages(decoded));
+        setCurrentPageIdx(0);
+        setSourceKind(isPdf ? 'pdf' : 'image');
+        setSourceFileName(`${cleanBase}-edited`);
+        setHistory([]);
+        setRedoStack([]);
+        setSelectedId(null);
+        setEditingTextId(null);
+        if (decoded[0]) {
+          setTimeout(() => fitZoomToPage(decoded[0].width, decoded[0].height), 40);
         }
       } catch (err) {
         setErrorMsg(err instanceof Error ? err.message : 'Failed to open file.');
@@ -412,41 +596,62 @@ export function PdfImageAnnotator() {
         setLoadingMsg('');
       }
     },
-    [fitZoomToPage]
+    [decodeFileToPages, fitZoomToPage]
+  );
+
+  const appendPagesFromFile = useCallback(
+    async (file: File) => {
+      setErrorMsg(null);
+      setIsLoading(true);
+      setLoadingMsg(`Merging ${file.name}...`);
+      try {
+        const incoming = await decodeFileToPages(file);
+        const startIdx = pagesRef.current.length;
+        commitPagesWithHistory((prev) => renumberPages([...prev, ...incoming]));
+        setCurrentPageIdx(startIdx);
+        setSelectedId(null);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Failed to merge document.');
+      } finally {
+        setIsLoading(false);
+        setLoadingMsg('');
+      }
+    },
+    [commitPagesWithHistory, decodeFileToPages]
   );
 
   const createBlankBoard = useCallback(
-    (preset: 'landscape' | 'portrait' = 'landscape') => {
-      const width = preset === 'landscape' ? 1400 : 1240;
-      const height = preset === 'landscape' ? 900 : 1754;
+    (preset: 'portrait' | 'landscape' = 'portrait') => {
+      const width = preset === 'portrait' ? 1240 : 1500;
+      const height = preset === 'portrait' ? 1754 : 960;
       const page: AnnotatedPage = {
         id: createAnnotationId('page'),
         pageNumber: 1,
         width,
         height,
         backgroundColor: '#FFFFFF',
+        rotationDeg: 0,
         elements: [],
       };
       setPages([page]);
       setCurrentPageIdx(0);
       setSourceKind('board');
-      setSourceFileName('feedback-board');
+      setSourceFileName('new-document');
       setHistory([]);
       setRedoStack([]);
       setSelectedId(null);
       setEditingTextId(null);
-      setActiveTool('arrow');
+      setActiveTool('text');
       setTimeout(() => fitZoomToPage(width, height), 40);
     },
     [fitZoomToPage]
   );
 
   /**
-   * Adds another picture cleanly ON TOP of the current PDF/picture so the user
-   * can resize/position it and annotate across both layers seamlessly.
+   * Places any picture OR signature cleanly on top of the current page.
    */
   const addOverlayImageFile = useCallback(
-    async (file: File | Blob, fileName = 'Overlay Image') => {
+    async (file: File | Blob, fileName = 'Overlay Image', isSignature = false) => {
       if (!currentPage) {
         if (file instanceof File) {
           await loadBaseFile(file);
@@ -460,15 +665,14 @@ export function PdfImageAnnotator() {
         const img = await fileToHtmlImage(file);
         const natW = Math.max(40, img.naturalWidth || img.width);
         const natH = Math.max(40, img.naturalHeight || img.height);
-        const imageId = createAnnotationId('ovimg');
+        const imageId = createAnnotationId(isSignature ? 'sig' : 'ovimg');
         imageMapRef.current.set(imageId, img);
 
-        // Fit cleanly within ~45% of the current canvas so user sees both images immediately
-        const maxOverlayW = currentPage.width * 0.48;
-        const maxOverlayH = currentPage.height * 0.48;
+        const maxOverlayW = currentPage.width * (isSignature ? 0.28 : 0.48);
+        const maxOverlayH = currentPage.height * (isSignature ? 0.16 : 0.48);
         const scale = Math.min(1, maxOverlayW / natW, maxOverlayH / natH);
         const w = Math.max(60, Math.round(natW * scale));
-        const h = Math.max(60, Math.round(natH * scale));
+        const h = Math.max(36, Math.round(natH * scale));
         const x = Math.round((currentPage.width - w) / 2);
         const y = Math.round((currentPage.height - h) / 2);
 
@@ -483,10 +687,10 @@ export function PdfImageAnnotator() {
           name: fileName.replace(/\.[^.]+$/, ''),
           naturalWidth: natW,
           naturalHeight: natH,
-          borderRadius: 8,
-          borderWidth: 2,
+          borderRadius: isSignature ? 0 : 8,
+          borderWidth: isSignature ? 0 : 2,
           borderColor: '#0EA5E9',
-          shadow: true,
+          shadow: !isSignature,
           opacity: 1,
         };
 
@@ -500,10 +704,39 @@ export function PdfImageAnnotator() {
         setSelectedId(overlayEl.id);
         setActiveTool('select');
       } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : 'Failed to place overlay picture.');
+        setErrorMsg(err instanceof Error ? err.message : 'Failed to place image.');
       }
     },
     [commitPagesWithHistory, currentPage, currentPageIdx, loadBaseFile]
+  );
+
+  const handlePlaceStamp = useCallback(
+    (stamp: { label: string; sublabel?: string; color: string; filled: boolean }) => {
+      if (!currentPage) return;
+      const w = Math.min(340, Math.max(220, Math.round(currentPage.width * 0.24)));
+      const h = stamp.sublabel ? 92 : 76;
+      const stampEl: AnnotationElement = {
+        id: createAnnotationId('stamp'),
+        type: 'stamp',
+        x: Math.round((currentPage.width - w) / 2),
+        y: Math.round((currentPage.height - h) / 2),
+        width: w,
+        height: h,
+        label: stamp.label,
+        sublabel: stamp.sublabel,
+        color: stamp.color,
+        filled: stamp.filled,
+        opacity: 0.94,
+      };
+      commitPagesWithHistory((prev) =>
+        prev.map((pg, idx) =>
+          idx !== currentPageIdx ? pg : { ...pg, elements: [...pg.elements, stampEl] }
+        )
+      );
+      setSelectedId(stampEl.id);
+      setActiveTool('select');
+    },
+    [commitPagesWithHistory, currentPage, currentPageIdx]
   );
 
   /* -------------------------------------------------------------------------- */
@@ -513,9 +746,7 @@ export function PdfImageAnnotator() {
   useEffect(() => {
     const onPaste = async (e: ClipboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
-        return;
-      }
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
       const items = e.clipboardData?.items;
       if (!items) return;
       for (const item of Array.from(items)) {
@@ -541,7 +772,7 @@ export function PdfImageAnnotator() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
         if (e.key === 'Escape') {
           setEditingTextId(null);
           target.blur();
@@ -549,13 +780,18 @@ export function PdfImageAnnotator() {
         return;
       }
 
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
+        if (pagesRef.current.length > 0) {
+          e.preventDefault();
+          setSearchOpen(true);
+        }
+        return;
+      }
+
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
-        if (e.shiftKey) {
-          handleRedo();
-        } else {
-          handleUndo();
-        }
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
         return;
       }
 
@@ -582,6 +818,8 @@ export function PdfImageAnnotator() {
       if (e.key === 'Escape') {
         setSelectedId(null);
         setEditingTextId(null);
+        setShapesMenuOpen(false);
+        setAddPagesMenuOpen(false);
         setActiveTool('select');
         return;
       }
@@ -595,8 +833,10 @@ export function PdfImageAnnotator() {
           l: 'line',
           t: 'text',
           c: 'callout',
+          n: 'note',
           p: 'pen',
-          h: 'highlighter',
+          h: 'highlight-box',
+          e: 'eraser',
           b: 'redact',
         };
         const mapped = keyMap[e.key.toLowerCase()];
@@ -625,14 +865,49 @@ export function PdfImageAnnotator() {
     };
   };
 
+  const eraseAtPoint = (pt: Point) => {
+    if (!currentPage) return;
+    const hit = findTopmostHitElement(currentPage.elements, pt, 16 / Math.max(0.35, zoom));
+    if (hit) {
+      commitPagesWithHistory((prev) =>
+        prev.map((pg, idx) =>
+          idx !== currentPageIdx
+            ? pg
+            : { ...pg, elements: pg.elements.filter((el) => el.id !== hit.id) }
+        )
+      );
+    }
+  };
+
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!currentPage || e.button !== 0) return;
+    setShapesMenuOpen(false);
+    setAddPagesMenuOpen(false);
     if (editingTextId) {
       setEditingTextId(null);
     }
 
     const pt = getCanvasPoint(e);
     e.currentTarget.setPointerCapture(e.pointerId);
+
+    // 0. Pan Hand tool
+    if (activeTool === 'pan') {
+      const vp = viewportRef.current;
+      dragRef.current = {
+        mode: 'pan',
+        startPoint: pt,
+        clientStart: { x: e.clientX, y: e.clientY },
+        scrollStart: { x: vp?.scrollLeft ?? 0, y: vp?.scrollTop ?? 0 },
+      };
+      return;
+    }
+
+    // 0b. Eraser tool
+    if (activeTool === 'eraser') {
+      eraseAtPoint(pt);
+      dragRef.current = { mode: 'erase', startPoint: pt };
+      return;
+    }
 
     // 1. Check active resize handle on already-selected element
     if (selectedElement && !selectedElement.locked) {
@@ -669,19 +944,22 @@ export function PdfImageAnnotator() {
       return;
     }
 
-    // 3. Instant-click tools: Text Note or Numbered Step Callout
+    // 3. Instant-click tools: Text Box, Sticky Note, or Step Callout
     if (activeTool === 'text') {
       const newText: AnnotationElement = {
         id: createAnnotationId('txt'),
         type: 'text',
         x: Math.round(pt.x),
         y: Math.round(pt.y),
-        width: 240,
+        width: 260,
         height: Math.round(fontSize * 1.9 + 16),
-        text: 'Add instruction or feedback...',
+        text: 'Type text here...',
         color: activeColor,
         fontSize,
+        fontFamily,
         bold: textBold,
+        italic: textItalic,
+        align: textAlign,
         bgColor: textBgMode === 'dark' ? '#0F172A' : '#FFFFFF',
         bgOpacity: textBgMode === 'none' ? 0 : 0.94,
       };
@@ -693,6 +971,29 @@ export function PdfImageAnnotator() {
       setSelectedId(newText.id);
       setEditingTextId(newText.id);
       setEditingDraftValue(newText.text);
+      setActiveTool('select');
+      return;
+    }
+
+    if (activeTool === 'note') {
+      const newNote: AnnotationElement = {
+        id: createAnnotationId('note'),
+        type: 'note',
+        x: Math.round(pt.x),
+        y: Math.round(pt.y),
+        width: 240,
+        height: 150,
+        text: 'Feedback note...',
+        color: '#FEF08A',
+      };
+      commitPagesWithHistory((prev) =>
+        prev.map((pg, idx) =>
+          idx !== currentPageIdx ? pg : { ...pg, elements: [...pg.elements, newNote] }
+        )
+      );
+      setSelectedId(newNote.id);
+      setEditingTextId(newNote.id);
+      setEditingDraftValue(newNote.text);
       setActiveTool('select');
       return;
     }
@@ -722,7 +1023,7 @@ export function PdfImageAnnotator() {
       return;
     }
 
-    // 4. Drag-to-draw shape tools (arrow, rect, ellipse, line, pen, highlighter, redact)
+    // 4. Drag-to-draw shape / markup tools
     let draft: AnnotationElement | null = null;
     if (activeTool === 'arrow' || activeTool === 'line') {
       draft = {
@@ -761,6 +1062,16 @@ export function PdfImageAnnotator() {
         strokeWidth,
         fillOpacity: fillTint ? 0.14 : 0,
       };
+    } else if (activeTool === 'highlight-box') {
+      draft = {
+        id: createAnnotationId('hlbox'),
+        type: 'highlight-box',
+        x: pt.x,
+        y: pt.y,
+        width: 1,
+        height: 1,
+        color: highlighterColor,
+      };
     } else if (activeTool === 'redact') {
       draft = {
         id: createAnnotationId('redact'),
@@ -798,7 +1109,18 @@ export function PdfImageAnnotator() {
     const active = dragRef.current;
     if (!active || !currentPage) return;
 
+    if (active.mode === 'pan' && active.clientStart && active.scrollStart && viewportRef.current) {
+      viewportRef.current.scrollLeft = active.scrollStart.x - (e.clientX - active.clientStart.x);
+      viewportRef.current.scrollTop = active.scrollStart.y - (e.clientY - active.clientStart.y);
+      return;
+    }
+
     const pt = getCanvasPoint(e);
+    if (active.mode === 'erase') {
+      eraseAtPoint(pt);
+      return;
+    }
+
     const dx = pt.x - active.startPoint.x;
     const dy = pt.y - active.startPoint.y;
 
@@ -826,7 +1148,12 @@ export function PdfImageAnnotator() {
       const d = active.draftElement;
       if (d.type === 'arrow' || d.type === 'line') {
         active.draftElement = { ...d, x2: pt.x, y2: pt.y };
-      } else if (d.type === 'rect' || d.type === 'ellipse' || d.type === 'redact') {
+      } else if (
+        d.type === 'rect' ||
+        d.type === 'ellipse' ||
+        d.type === 'highlight-box' ||
+        d.type === 'redact'
+      ) {
         active.draftElement = { ...d, width: dx, height: dy };
       } else if (d.type === 'pen' || d.type === 'highlighter') {
         const last = d.points[d.points.length - 1];
@@ -845,6 +1172,11 @@ export function PdfImageAnnotator() {
 
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+
+    if (active.mode === 'pan' || active.mode === 'erase') {
+      dragRef.current = null;
+      return;
     }
 
     const pt = getCanvasPoint(e);
@@ -886,6 +1218,7 @@ export function PdfImageAnnotator() {
       } else if (
         finalized.type === 'rect' ||
         finalized.type === 'ellipse' ||
+        finalized.type === 'highlight-box' ||
         finalized.type === 'redact'
       ) {
         const box = normalizeBox({
@@ -926,51 +1259,116 @@ export function PdfImageAnnotator() {
       y: ((e.clientY - rect.top) * canvas.height) / Math.max(1, rect.height),
     };
     const hit = findTopmostHitElement(currentPage.elements, pt, 12);
-    if (hit && (hit.type === 'text' || hit.type === 'callout')) {
+    if (hit && (hit.type === 'text' || hit.type === 'callout' || hit.type === 'note')) {
       setSelectedId(hit.id);
       setEditingTextId(hit.id);
-      setEditingDraftValue(hit.type === 'text' ? hit.text : hit.label);
+      setEditingDraftValue(hit.type === 'callout' ? hit.label : hit.text);
     }
+  };
+
+  /* -------------------------------------------------------------------------- */
+  /*                           Page Management Actions                          */
+  /* -------------------------------------------------------------------------- */
+
+  const handleAddBlankPage = (insertAfterIdx = pages.length - 1) => {
+    const refPage = currentPage;
+    const width = refPage?.width ?? 1240;
+    const height = refPage?.height ?? 1754;
+    const newPage: AnnotatedPage = {
+      id: createAnnotationId('page'),
+      pageNumber: 1,
+      width,
+      height,
+      backgroundColor: '#FFFFFF',
+      rotationDeg: 0,
+      elements: [],
+    };
+    const targetIdx = Math.min(pages.length, Math.max(0, insertAfterIdx + 1));
+    commitPagesWithHistory((prev) => {
+      const next = [...prev];
+      next.splice(targetIdx, 0, newPage);
+      return renumberPages(next);
+    });
+    setCurrentPageIdx(targetIdx);
+    setSelectedId(null);
+    setAddPagesMenuOpen(false);
+  };
+
+  const handleRotatePages = (ids: Set<string>, delta: 90 | -90) => {
+    commitPagesWithHistory((prev) =>
+      prev.map((pg) => (ids.has(pg.id) ? rotatePageState(pg, delta) : pg))
+    );
+  };
+
+  const handleDuplicatePages = (ids: Set<string>) => {
+    commitPagesWithHistory((prev) => {
+      const next: AnnotatedPage[] = [];
+      for (const pg of prev) {
+        next.push(pg);
+        if (ids.has(pg.id)) {
+          next.push({
+            ...pg,
+            id: createAnnotationId('page'),
+            elements: pg.elements.map((el) => ({ ...el, id: createAnnotationId(el.type) })),
+          });
+        }
+      }
+      return renumberPages(next);
+    });
+  };
+
+  const handleDeletePages = (ids: Set<string>) => {
+    commitPagesWithHistory((prev) => deletePagesByIds(prev, ids));
+    setCurrentPageIdx((idx) => Math.max(0, Math.min(idx, Math.max(0, pages.length - ids.size - 1))));
+    setSelectedId(null);
   };
 
   /* -------------------------------------------------------------------------- */
   /*                               Export Actions                               */
   /* -------------------------------------------------------------------------- */
 
-  const handleExportPdf = async () => {
+  const handleExportFormat = async (outBaseName: string, format: AnnotatorExportFormat) => {
     if (pages.length === 0) return;
     setIsLoading(true);
-    setLoadingMsg(`Exporting ${pages.length}-page PDF locally...`);
+    setLoadingMsg(`Generating ${format.toUpperCase()} locally...`);
     try {
-      const pdfBytes = await exportAnnotatedPagesToPdfBytes(pages, imageMapRef.current);
-      const blob = new Blob([pdfBytes.buffer as ArrayBuffer], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${sourceFileName}.pdf`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setSourceFileName(outBaseName);
+      if (format === 'pdf') {
+        const pdfBytes = await exportAnnotatedPagesToPdfBytes(pages, imageMapRef.current);
+        downloadBlobFile(new Blob([pdfBytes.buffer as ArrayBuffer], { type: 'application/pdf' }), `${outBaseName}.pdf`);
+      } else if (format === 'zip') {
+        const zipBlob = await exportAnnotatedPagesToZipBlob(pages, imageMapRef.current);
+        downloadBlobFile(zipBlob, `${outBaseName}-pages.zip`);
+      } else if (currentPage) {
+        const imgBlob = await exportAnnotatedPageToImageBlob(currentPage, imageMapRef.current, format);
+        const pageSuffix = pages.length > 1 ? `-p${currentPage.pageNumber}` : '';
+        downloadBlobFile(imgBlob, `${outBaseName}${pageSuffix}.${format}`);
+      }
+      setExportModalOpen(false);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'PDF export failed.');
+      setErrorMsg(err instanceof Error ? err.message : 'Export failed.');
     } finally {
       setIsLoading(false);
       setLoadingMsg('');
     }
   };
 
-  const handleExportImage = async (format: 'png' | 'jpg') => {
-    if (!currentPage) return;
+  const handleExportSelectedPdf = async (selectedIds: Set<string>) => {
+    const subset = pages.filter((p) => selectedIds.has(p.id));
+    if (subset.length === 0) return;
+    setIsLoading(true);
+    setLoadingMsg(`Splitting ${subset.length} selected page(s) to PDF...`);
     try {
-      const blob = await exportAnnotatedPageToImageBlob(currentPage, imageMapRef.current, format);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      const pageSuffix = pages.length > 1 ? `-p${currentPage.pageNumber}` : '';
-      a.download = `${sourceFileName}${pageSuffix}.${format}`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const pdfBytes = await exportAnnotatedPagesToPdfBytes(subset, imageMapRef.current);
+      downloadBlobFile(
+        new Blob([pdfBytes.buffer as ArrayBuffer], { type: 'application/pdf' }),
+        `${sourceFileName}-selected.pdf`
+      );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Image export failed.');
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to export selected pages.');
+    } finally {
+      setIsLoading(false);
+      setLoadingMsg('');
     }
   };
 
@@ -983,33 +1381,39 @@ export function PdfImageAnnotator() {
         setCopiedNotice(true);
         setTimeout(() => setCopiedNotice(false), 2000);
       } else {
-        setErrorMsg('Clipboard image copy is not supported in this browser; please use Download PNG.');
+        setErrorMsg('Clipboard image copy is not supported in this browser; please use Export.');
       }
     } catch {
       setErrorMsg('Could not copy image to clipboard. Try Download PNG instead.');
     }
   };
 
-  const handleAddBlankPage = () => {
-    const refPage = currentPage;
-    const width = refPage?.width ?? 1240;
-    const height = refPage?.height ?? 1754;
-    const newPage: AnnotatedPage = {
-      id: createAnnotationId('page'),
-      pageNumber: pages.length + 1,
-      width,
-      height,
-      backgroundColor: '#FFFFFF',
-      elements: [],
+  const handlePrintPages = () => {
+    if (pages.length === 0) return;
+    const dataUrls = pages.map((pg) =>
+      renderAnnotatedPageToCanvas(pg, imageMapRef.current, null, null).toDataURL('image/png')
+    );
+    const html = `<!doctype html><html><head><title>${sourceFileName}</title><style>@page{margin:0}body{margin:0;background:#fff}img{width:100%;height:auto;display:block;page-break-after:always}img:last-child{page-break-after:auto}</style></head><body>${dataUrls
+      .map((u) => `<img src="${u}" />`)
+      .join('')}</body></html>`;
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.srcdoc = html;
+    document.body.appendChild(iframe);
+    iframe.onload = () => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } finally {
+        setTimeout(() => {
+          if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+        }, 60_000);
+      }
     };
-    commitPagesWithHistory((prev) => [...prev, newPage]);
-    setCurrentPageIdx(pages.length);
-    setSelectedId(null);
   };
-
-  /* -------------------------------------------------------------------------- */
-  /*                              Drag-Drop Handling                            */
-  /* -------------------------------------------------------------------------- */
 
   const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -1021,16 +1425,17 @@ export function PdfImageAnnotator() {
       pages.length > 0 &&
       (file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|svg)$/i.test(file.name))
     ) {
-      // Dropping an image onto an active board overlays it cleanly on top!
       await addOverlayImageFile(file, file.name);
+    } else if (pages.length > 0 && file.name.toLowerCase().endsWith('.pdf')) {
+      await appendPagesFromFile(file);
     } else {
       await loadBaseFile(file);
     }
   };
 
-  /* -------------------------------------------------------------------------- */
-  /*                                   Render                                   */
-  /* -------------------------------------------------------------------------- */
+  const isShapeActive =
+    activeTool === 'arrow' || activeTool === 'line' || activeTool === 'rect' || activeTool === 'ellipse';
+  const isDrawActive = activeTool === 'pen' || activeTool === 'highlighter' || activeTool === 'eraser';
 
   return (
     <div
@@ -1055,6 +1460,17 @@ export function PdfImageAnnotator() {
         }}
       />
       <input
+        ref={mergeFileInputRef}
+        type="file"
+        accept="application/pdf,.pdf,image/*"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void appendPagesFromFile(f);
+          e.target.value = '';
+        }}
+      />
+      <input
         ref={overlayFileInputRef}
         type="file"
         accept="image/*"
@@ -1066,30 +1482,30 @@ export function PdfImageAnnotator() {
         }}
       />
 
-      {/* Empty Landing Workspace */}
+      {/* Empty Landing Dropzone */}
       {pages.length === 0 ? (
         <div
-          className={`relative rounded-2xl border-2 border-dashed p-8 sm:p-12 text-center transition-all bg-white dark:bg-slate-900/90 ${
+          className={`relative rounded-3xl border-2 border-dashed p-8 sm:p-12 text-center transition-all bg-white dark:bg-slate-900/90 shadow-xs ${
             isDraggingFile
-              ? 'border-brand-500 bg-brand-50/40 dark:bg-brand-950/30 scale-[1.01]'
+              ? 'border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/30 scale-[1.005]'
               : 'border-slate-300 dark:border-slate-700'
           }`}
         >
-          <div className="max-w-xl mx-auto space-y-6">
-            <div className="w-16 h-16 rounded-2xl bg-brand-500/10 dark:bg-brand-500/20 text-brand-600 dark:text-brand-400 flex items-center justify-center mx-auto">
+          <div className="max-w-2xl mx-auto space-y-6">
+            <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 flex items-center justify-center mx-auto">
               <Sparkles className="w-8 h-8" />
             </div>
 
             <div className="space-y-2">
-              <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-                Open a PDF or Picture to Annotate &amp; Give Visual Feedback
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100">
+                Edit, Sign, Annotate &amp; Organize PDFs or Pictures — Free &amp; Private
               </h2>
               <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
-                Mark with arrows, boxes, numbered steps, highlights, blur sensitive info, or{' '}
+                Add text, sign electronically, stamp, whiteout or blur sensitive info, highlight, search PDF text,{' '}
                 <strong className="text-slate-700 dark:text-slate-200">
-                  place another picture on top and annotate across both
-                </strong>{' '}
-                — 100% locally in your browser.
+                  overlay another picture and mark across both
+                </strong>
+                , and merge or split pages — 100% locally on your device.
               </p>
             </div>
 
@@ -1097,26 +1513,26 @@ export function PdfImageAnnotator() {
               <button
                 type="button"
                 onClick={() => baseFileInputRef.current?.click()}
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm transition cursor-pointer"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold shadow-sm transition cursor-pointer"
               >
                 <Upload className="w-4 h-4" />
-                <span>Open PDF or Image</span>
+                <span>Upload PDF or Picture to Edit</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => createBlankBoard('landscape')}
+                onClick={() => createBlankBoard('portrait')}
                 className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-sm font-medium transition cursor-pointer"
               >
-                <FilePlus2 className="w-4 h-4 text-brand-500" />
-                <span>Start Blank Feedback Board</span>
+                <FilePlus2 className="w-4 h-4 text-emerald-600" />
+                <span>Start Blank Document</span>
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-slate-400 dark:text-slate-500 pt-2">
-              <span>Multi-page PDF supported</span>
+            <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-slate-400 dark:text-slate-500 pt-1">
+              <span>Zero Sign-Up &amp; Zero Paywall</span>
               <span>•</span>
-              <span>PNG / JPG / WebP / SVG</span>
+              <span>100% Browser Processing</span>
               <span>•</span>
               <span>
                 Press <kbd className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono">Ctrl+V</kbd> to paste screenshot
@@ -1125,7 +1541,7 @@ export function PdfImageAnnotator() {
           </div>
 
           {isLoading && (
-            <div className="mt-6 text-xs font-medium text-brand-600 dark:text-brand-400 animate-pulse">
+            <div className="mt-6 text-xs font-medium text-emerald-600 dark:text-emerald-400 animate-pulse">
               {loadingMsg || 'Loading document...'}
             </div>
           )}
@@ -1136,157 +1552,90 @@ export function PdfImageAnnotator() {
           )}
         </div>
       ) : (
-        /* Active Studio Container */
+        /* Full PDFServices-Inspired Studio Container */
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-sm overflow-hidden flex flex-col">
-          {/* Top Action & Export Header */}
-          <div className="px-3 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/80 flex flex-wrap items-center justify-between gap-2">
-            {/* Left: File + Place Picture Overlay */}
+          {/* 1. Slim Top Document Action Header */}
+          <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => baseFileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-brand-500 transition cursor-pointer"
-                title="Open a different PDF or base image"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-emerald-500 transition cursor-pointer"
+                title="Open a different PDF or Picture"
               >
-                <Upload className="w-3.5 h-3.5 text-brand-500" />
-                <span className="hidden sm:inline">Open File</span>
+                <Upload className="w-3.5 h-3.5 text-emerald-600" />
+                <span className="hidden sm:inline">Open</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => overlayFileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-900/70 transition cursor-pointer"
-                title="Place another picture on top so you can mark over both"
+                onClick={() => mergeFileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-emerald-500 transition cursor-pointer"
+                title="Merge / append pages from another PDF or image"
               >
-                <ImagePlus className="w-3.5 h-3.5" />
-                <span>+ Place Picture</span>
+                <FolderPlus className="w-3.5 h-3.5 text-brand-500" />
+                <span className="hidden md:inline">Merge PDF</span>
               </button>
 
-              <div className="h-5 w-px bg-slate-200 dark:bg-slate-800 mx-0.5 hidden sm:block" />
+              <div className="h-4 w-px bg-slate-200 dark:bg-slate-800 mx-0.5" />
 
               <button
                 type="button"
                 onClick={handleUndo}
                 disabled={history.length === 0}
-                className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 disabled:opacity-35 transition cursor-pointer disabled:cursor-not-allowed"
+                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-900 disabled:opacity-35 transition cursor-pointer disabled:cursor-not-allowed"
                 title="Undo (Ctrl+Z)"
               >
-                <Undo2 className="w-4 h-4" />
+                <Undo2 className="w-3.5 h-3.5" />
+                <span className="hidden lg:inline">Undo</span>
               </button>
               <button
                 type="button"
                 onClick={handleRedo}
                 disabled={redoStack.length === 0}
-                className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 disabled:opacity-35 transition cursor-pointer disabled:cursor-not-allowed"
+                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-900 disabled:opacity-35 transition cursor-pointer disabled:cursor-not-allowed"
                 title="Redo (Ctrl+Shift+Z)"
               >
-                <Redo2 className="w-4 h-4" />
+                <Redo2 className="w-3.5 h-3.5" />
+                <span className="hidden lg:inline">Redo</span>
               </button>
+
+              <span className="hidden xl:inline-block text-xs font-mono text-slate-400 pl-2 truncate max-w-[200px]">
+                {sourceFileName}.pdf
+              </span>
             </div>
 
-            {/* Center: Multi-Page PDF Switcher + Zoom */}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-1.5 py-1 text-xs">
-                <button
-                  type="button"
-                  disabled={currentPageIdx === 0}
-                  onClick={() => {
-                    setCurrentPageIdx((i) => Math.max(0, i - 1));
-                    setSelectedId(null);
-                  }}
-                  className="p-0.5 rounded hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
-                  title="Previous page"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                </button>
-                <span className="px-1.5 font-mono text-[11px] text-slate-700 dark:text-slate-200">
-                  Page {currentPageIdx + 1}/{pages.length}
-                </span>
-                <button
-                  type="button"
-                  disabled={currentPageIdx >= pages.length - 1}
-                  onClick={() => {
-                    setCurrentPageIdx((i) => Math.min(pages.length - 1, i + 1));
-                    setSelectedId(null);
-                  }}
-                  className="p-0.5 rounded hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
-                  title="Next page"
-                >
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleAddBlankPage}
-                  className="p-0.5 rounded text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-950/40 cursor-pointer"
-                  title="Add blank page"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              <div className="flex items-center gap-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-1.5 py-1 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setZoom((z) => clampZoom(z - 0.15))}
-                  className="p-0.5 rounded hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
-                  title="Zoom out"
-                >
-                  <ZoomOut className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => currentPage && fitZoomToPage(currentPage.width, currentPage.height)}
-                  className="px-1.5 font-mono text-[11px] text-slate-700 dark:text-slate-200 hover:text-brand-600 cursor-pointer"
-                  title="Fit to screen"
-                >
-                  {Math.round(zoom * 100)}%
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setZoom((z) => clampZoom(z + 0.15))}
-                  className="p-0.5 rounded hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
-                  title="Zoom in"
-                >
-                  <ZoomIn className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Right: Export & Copy Actions */}
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                onClick={handleCopyCurrentPage}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500 transition cursor-pointer"
-                title="Copy annotated image directly to clipboard"
+                onClick={() => setManagePagesOpen(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900 transition cursor-pointer"
               >
-                {copiedNotice ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-500" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5 text-slate-500" />
-                )}
-                <span className="hidden md:inline">{copiedNotice ? 'Copied!' : 'Copy'}</span>
+                <LayoutGrid className="w-3.5 h-3.5 text-brand-500" />
+                <span className="hidden sm:inline">Manage Pages</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => handleExportImage('png')}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-brand-500 transition cursor-pointer"
-                title="Download current page as crisp PNG"
+                onClick={() => setSearchOpen((s) => !s)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
+                  searchOpen
+                    ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300'
+                    : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900'
+                }`}
+                title="Search document text (Ctrl+F)"
               >
-                <Download className="w-3.5 h-3.5 text-slate-500" />
-                <span>PNG</span>
+                <Search className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">Search</span>
               </button>
 
               <button
                 type="button"
-                onClick={handleExportPdf}
-                disabled={isLoading}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 dark:bg-brand-600 dark:hover:bg-brand-500 text-white transition shadow-xs cursor-pointer disabled:opacity-50"
-                title={`Export ${pages.length > 1 ? `all ${pages.length} pages` : 'annotated page'} as PDF`}
+                onClick={handlePrintPages}
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-900 transition cursor-pointer hidden sm:inline-flex"
+                title="Print Document"
               >
-                <FileText className="w-3.5 h-3.5" />
-                <span>Export PDF</span>
+                <Printer className="w-3.5 h-3.5" />
               </button>
 
               <button
@@ -1295,93 +1644,332 @@ export function PdfImageAnnotator() {
                 className={`p-1.5 rounded-lg border text-xs transition cursor-pointer ${
                   showLayersPanel
                     ? 'bg-brand-50 dark:bg-brand-950/60 border-brand-200 dark:border-brand-800 text-brand-600 dark:text-brand-400'
-                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                    : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-900'
                 }`}
-                title="Toggle Layers & Pages sidebar"
+                title="Toggle Layers Sidebar"
               >
-                <Layers className="w-4 h-4" />
+                <Layers className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setExportModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white shadow-xs transition cursor-pointer"
+              >
+                <span>Done</span>
+                <Check className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
 
-          {/* Contextual Properties Strip */}
+          {/* 2. Primary Horizontal Editing Ribbon (PDFServices-style Icons + Labels) */}
+          <div className="px-3 py-1.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 flex items-center gap-1 overflow-x-auto text-[11px]">
+            {[
+              { id: 'select' as const, label: 'Select', icon: MousePointer2, shortcut: 'V' },
+              { id: 'text' as const, label: 'Add Text', icon: Type, shortcut: 'T' },
+            ].map((item) => {
+              const Icon = item.icon;
+              const active = activeTool === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTool(item.id)}
+                  title={`${item.label} (${item.shortcut})`}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-medium shrink-0 transition cursor-pointer ${
+                    active
+                      ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => setSignModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-medium shrink-0 text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition cursor-pointer"
+              title="Draw, Type, or Upload Signature"
+            >
+              <PenTool className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>Sign</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTool(isDrawActive ? activeTool : 'pen')}
+              title="Freehand Marker / Highlighter / Eraser (P)"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-medium shrink-0 transition cursor-pointer ${
+                isDrawActive
+                  ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span>Draw</span>
+            </button>
+
+            {/* Shapes Group Selector */}
+            <div className="relative shrink-0">
+              <div className="inline-flex items-center">
+                <button
+                  type="button"
+                  onClick={() => setActiveTool(activeShapeTool)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-l-lg font-medium transition cursor-pointer ${
+                    isShapeActive
+                      ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {activeShapeTool === 'arrow' ? (
+                    <MoveUpRight className="w-3.5 h-3.5" />
+                  ) : activeShapeTool === 'line' ? (
+                    <Minus className="w-3.5 h-3.5" />
+                  ) : activeShapeTool === 'rect' ? (
+                    <Square className="w-3.5 h-3.5" />
+                  ) : (
+                    <Circle className="w-3.5 h-3.5" />
+                  )}
+                  <span className="capitalize">{activeShapeTool === 'ellipse' ? 'Circle' : activeShapeTool}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShapesMenuOpen((o) => !o)}
+                  className={`px-1 py-1.5 rounded-r-lg transition cursor-pointer ${
+                    isShapeActive
+                      ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
+                      : 'text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+                  }`}
+                  title="Choose shape"
+                >
+                  <ChevronDown className="w-3 h-3" />
+                </button>
+              </div>
+
+              {shapesMenuOpen && (
+                <div className="fixed sm:absolute left-4 sm:left-0 top-auto mt-1 w-40 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-xl p-1 z-40">
+                  {(
+                    [
+                      { id: 'arrow', label: 'Arrow', icon: MoveUpRight },
+                      { id: 'rect', label: 'Box / Rect', icon: Square },
+                      { id: 'ellipse', label: 'Circle / Oval', icon: Circle },
+                      { id: 'line', label: 'Straight Line', icon: Minus },
+                    ] as const
+                  ).map((sh) => {
+                    const Icon = sh.icon;
+                    return (
+                      <button
+                        key={sh.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveShapeTool(sh.id);
+                          setActiveTool(sh.id);
+                          setShapesMenuOpen(false);
+                        }}
+                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900 cursor-pointer"
+                      >
+                        <Icon className="w-3.5 h-3.5 text-brand-500" />
+                        <span>{sh.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveTool('highlight-box')}
+              title="Highlight Text Box (H)"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-medium shrink-0 transition cursor-pointer ${
+                activeTool === 'highlight-box'
+                  ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Highlighter className="w-3.5 h-3.5 text-amber-500" />
+              <span>Highlight</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setStampModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-medium shrink-0 text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition cursor-pointer"
+              title="Place Official or Custom Stamp"
+            >
+              <Stamp className="w-3.5 h-3.5" />
+              <span>Stamp</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTool('note')}
+              title="Sticky Note Comment (N)"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-medium shrink-0 transition cursor-pointer ${
+                activeTool === 'note'
+                  ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+              }`}
+            >
+              <StickyNote className="w-3.5 h-3.5 text-amber-500" />
+              <span>Note</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTool('callout')}
+              title="Numbered Step Callout (C)"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-medium shrink-0 transition cursor-pointer ${
+                activeTool === 'callout'
+                  ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Hash className="w-3.5 h-3.5" />
+              <span>Steps</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTool('redact')}
+              title="Whiteout / Blur / Blackout Sensitive Info (B)"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-medium shrink-0 transition cursor-pointer ${
+                activeTool === 'redact'
+                  ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+              }`}
+            >
+              <EyeOff className="w-3.5 h-3.5" />
+              <span>Whiteout</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => overlayFileInputRef.current?.click()}
+              title="Place another Picture on top so you can mark over both (or Ctrl+V)"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-semibold shrink-0 text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 border border-sky-200/80 dark:border-sky-800/80 hover:bg-sky-100 dark:hover:bg-sky-900/70 transition cursor-pointer ml-1"
+            >
+              <ImagePlus className="w-3.5 h-3.5" />
+              <span>+ Picture</span>
+            </button>
+          </div>
+
+          {/* 3. Contextual Formatting Sub-Toolbar */}
           <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 flex flex-wrap items-center gap-3 text-xs">
-            {/* Color Swatches */}
-            {selectedElement?.type !== 'image-overlay' && activeTool !== 'redact' && (
-              <div className="flex items-center gap-1.5">
-                <span className="text-[11px] font-medium text-slate-400 mr-0.5">Color</span>
-                {(activeTool === 'highlighter' || selectedElement?.type === 'highlighter'
-                  ? HIGHLIGHTER_COLOR_PRESETS
-                  : FEEDBACK_COLOR_PRESETS
-                ).map((preset) => {
-                  const currentClr =
-                    selectedElement && 'color' in selectedElement
-                      ? selectedElement.color
-                      : activeTool === 'highlighter'
-                      ? highlighterColor
-                      : activeColor;
-                  const isActive = currentClr.toLowerCase() === preset.value.toLowerCase();
+            {/* Draw Sub-Modes (Marker, Highlighter, Eraser) */}
+            {isDrawActive && (
+              <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-900 p-0.5 rounded-lg">
+                {(
+                  [
+                    { id: 'pen', label: 'Marker', icon: Pencil },
+                    { id: 'highlighter', label: 'Highlighter', icon: Highlighter },
+                    { id: 'eraser', label: 'Eraser', icon: Eraser },
+                  ] as const
+                ).map((dm) => {
+                  const Icon = dm.icon;
                   return (
                     <button
-                      key={preset.value}
+                      key={dm.id}
                       type="button"
-                      onClick={() => {
-                        if (activeTool === 'highlighter' || selectedElement?.type === 'highlighter') {
-                          setHighlighterColor(preset.value);
-                        } else {
-                          setActiveColor(preset.value);
-                        }
-                        if (selectedElement && 'color' in selectedElement) {
-                          updateElementById(selectedElement.id, { color: preset.value });
-                        }
-                      }}
-                      className={`w-5 h-5 rounded-full border transition cursor-pointer ${
-                        isActive
-                          ? 'ring-2 ring-brand-500 ring-offset-1 dark:ring-offset-slate-950 scale-110'
-                          : 'border-slate-300 dark:border-slate-700'
+                      onClick={() => setActiveTool(dm.id)}
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium cursor-pointer ${
+                        activeTool === dm.id
+                          ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
+                          : 'text-slate-500'
                       }`}
-                      style={{ backgroundColor: preset.value }}
-                      title={preset.name}
-                    />
+                    >
+                      <Icon className="w-3 h-3" />
+                      <span>{dm.label}</span>
+                    </button>
                   );
                 })}
-                <input
-                  type="color"
-                  value={
-                    selectedElement && 'color' in selectedElement
-                      ? selectedElement.color
-                      : activeTool === 'highlighter'
-                      ? highlighterColor
-                      : activeColor
-                  }
-                  onChange={(e) => {
-                    const clr = e.target.value;
-                    if (activeTool === 'highlighter') setHighlighterColor(clr);
-                    else setActiveColor(clr);
-                    if (selectedElement && 'color' in selectedElement) {
-                      updateElementById(selectedElement.id, { color: clr }, false);
-                    }
-                  }}
-                  className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent p-0"
-                  title="Custom Color"
-                />
               </div>
             )}
 
-            {/* Stroke Width (for shapes/arrows/pen) */}
-            {(activeTool === 'arrow' ||
-              activeTool === 'rect' ||
-              activeTool === 'ellipse' ||
-              activeTool === 'line' ||
+            {/* Color Swatches */}
+            {selectedElement?.type !== 'image-overlay' &&
+              activeTool !== 'redact' &&
+              activeTool !== 'eraser' && (
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] font-medium text-slate-400">Color</span>
+                  {(activeTool === 'highlighter' ||
+                  activeTool === 'highlight-box' ||
+                  selectedElement?.type === 'highlighter' ||
+                  selectedElement?.type === 'highlight-box'
+                    ? HIGHLIGHTER_COLOR_PRESETS
+                    : FEEDBACK_COLOR_PRESETS
+                  ).map((preset) => {
+                    const currentClr =
+                      selectedElement && 'color' in selectedElement
+                        ? selectedElement.color
+                        : activeTool === 'highlighter' || activeTool === 'highlight-box'
+                        ? highlighterColor
+                        : activeColor;
+                    const isActive = currentClr.toLowerCase() === preset.value.toLowerCase();
+                    return (
+                      <button
+                        key={preset.value}
+                        type="button"
+                        onClick={() => {
+                          if (
+                            activeTool === 'highlighter' ||
+                            activeTool === 'highlight-box' ||
+                            selectedElement?.type === 'highlighter' ||
+                            selectedElement?.type === 'highlight-box'
+                          ) {
+                            setHighlighterColor(preset.value);
+                          } else {
+                            setActiveColor(preset.value);
+                          }
+                          if (selectedElement && 'color' in selectedElement) {
+                            updateElementById(selectedElement.id, { color: preset.value });
+                          }
+                        }}
+                        className={`w-5 h-5 rounded-full border transition cursor-pointer ${
+                          isActive
+                            ? 'ring-2 ring-brand-500 ring-offset-1 dark:ring-offset-slate-950 scale-110'
+                            : 'border-slate-300 dark:border-slate-700'
+                        }`}
+                        style={{ backgroundColor: preset.value }}
+                        title={preset.name}
+                      />
+                    );
+                  })}
+                  <input
+                    type="color"
+                    value={
+                      selectedElement && 'color' in selectedElement
+                        ? selectedElement.color
+                        : activeTool === 'highlighter' || activeTool === 'highlight-box'
+                        ? highlighterColor
+                        : activeColor
+                    }
+                    onChange={(e) => {
+                      const clr = e.target.value;
+                      if (activeTool === 'highlighter' || activeTool === 'highlight-box') {
+                        setHighlighterColor(clr);
+                      } else {
+                        setActiveColor(clr);
+                      }
+                      if (selectedElement && 'color' in selectedElement) {
+                        updateElementById(selectedElement.id, { color: clr }, false);
+                      }
+                    }}
+                    className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent p-0"
+                    title="Custom Color"
+                  />
+                </div>
+              )}
+
+            {/* Stroke Size */}
+            {(isShapeActive ||
               activeTool === 'pen' ||
               activeTool === 'highlighter' ||
               (selectedElement &&
-                (selectedElement.type === 'arrow' ||
-                  selectedElement.type === 'rect' ||
-                  selectedElement.type === 'ellipse' ||
-                  selectedElement.type === 'line' ||
-                  selectedElement.type === 'pen' ||
-                  selectedElement.type === 'highlighter'))) && (
+                'strokeWidth' in selectedElement)) && (
               <div className="flex items-center gap-2 border-l border-slate-200 dark:border-slate-800 pl-3">
                 <span className="text-[11px] text-slate-400">Size</span>
                 <input
@@ -1400,9 +1988,9 @@ export function PdfImageAnnotator() {
                       updateElementById(selectedElement.id, { strokeWidth: sw }, false);
                     }
                   }}
-                  className="w-20 accent-brand-500 cursor-pointer"
+                  className="w-20 accent-emerald-600 cursor-pointer"
                 />
-                <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300 w-6">
+                <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300 w-7">
                   {selectedElement && 'strokeWidth' in selectedElement
                     ? selectedElement.strokeWidth
                     : strokeWidth}
@@ -1411,7 +1999,7 @@ export function PdfImageAnnotator() {
               </div>
             )}
 
-            {/* Fill Tint for Rect/Ellipse */}
+            {/* Fill Tint & Double Arrow */}
             {(activeTool === 'rect' ||
               activeTool === 'ellipse' ||
               selectedElement?.type === 'rect' ||
@@ -1434,15 +2022,14 @@ export function PdfImageAnnotator() {
                   (selectedElement && 'fillOpacity' in selectedElement
                     ? selectedElement.fillOpacity > 0
                     : fillTint)
-                    ? 'bg-brand-50 dark:bg-brand-950/60 border-brand-300 dark:border-brand-700 text-brand-700 dark:text-brand-300'
-                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 text-emerald-700 dark:text-emerald-300'
+                    : 'border-slate-200 dark:border-slate-700'
                 }`}
               >
                 Fill Tint
               </button>
             )}
 
-            {/* Double-head toggle for Arrow */}
             {(activeTool === 'arrow' || selectedElement?.type === 'arrow') && (
               <button
                 type="button"
@@ -1457,32 +2044,50 @@ export function PdfImageAnnotator() {
                 }}
                 className={`px-2 py-1 rounded-md border text-[11px] font-medium cursor-pointer transition ${
                   (selectedElement?.type === 'arrow' ? selectedElement.doubleHead : doubleHead)
-                    ? 'bg-brand-50 dark:bg-brand-950/60 border-brand-300 dark:border-brand-700 text-brand-700 dark:text-brand-300'
-                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 text-emerald-700 dark:text-emerald-300'
+                    : 'border-slate-200 dark:border-slate-700'
                 }`}
               >
                 Double Arrow
               </button>
             )}
 
-            {/* Text Properties */}
+            {/* Full PDFServices-Style Text Controls */}
             {(activeTool === 'text' || selectedElement?.type === 'text') && (
-              <div className="flex flex-wrap items-center gap-2 border-l border-slate-200 dark:border-slate-800 pl-3">
-                <label className="text-[11px] text-slate-400">Font</label>
+              <div className="flex flex-wrap items-center gap-1.5 border-l border-slate-200 dark:border-slate-800 pl-3">
+                <select
+                  value={selectedElement?.type === 'text' ? selectedElement.fontFamily || fontFamily : fontFamily}
+                  onChange={(e) => {
+                    const ff = e.target.value;
+                    setFontFamily(ff);
+                    if (selectedElement?.type === 'text') {
+                      updateElementById(selectedElement.id, { fontFamily: ff });
+                    }
+                  }}
+                  className="px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
+                >
+                  {PDF_TEXT_FONT_FAMILIES.map((f) => (
+                    <option key={f.label} value={f.value}>
+                      {f.label}
+                    </option>
+                  ))}
+                </select>
+
                 <input
                   type="number"
-                  min={12}
+                  min={10}
                   max={72}
                   value={selectedElement?.type === 'text' ? selectedElement.fontSize : fontSize}
                   onChange={(e) => {
-                    const fs = Math.max(12, Math.min(72, Number(e.target.value) || 20));
+                    const fs = Math.max(10, Math.min(72, Number(e.target.value) || 20));
                     setFontSize(fs);
                     if (selectedElement?.type === 'text') {
                       updateElementById(selectedElement.id, { fontSize: fs });
                     }
                   }}
-                  className="w-14 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-transparent font-mono text-[11px]"
+                  className="w-12 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-transparent font-mono text-[11px]"
                 />
+
                 <button
                   type="button"
                   onClick={() => {
@@ -1500,6 +2105,54 @@ export function PdfImageAnnotator() {
                 >
                   B
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextI = !(selectedElement?.type === 'text' ? !!selectedElement.italic : textItalic);
+                    setTextItalic(nextI);
+                    if (selectedElement?.type === 'text') {
+                      updateElementById(selectedElement.id, { italic: nextI });
+                    }
+                  }}
+                  className={`px-2 py-0.5 rounded border italic font-serif text-[11px] cursor-pointer ${
+                    (selectedElement?.type === 'text' ? selectedElement.italic : textItalic)
+                      ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 border-transparent'
+                      : 'border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  I
+                </button>
+
+                <div className="flex items-center border border-slate-200 dark:border-slate-700 rounded overflow-hidden">
+                  {(
+                    [
+                      { id: 'left', icon: AlignLeft },
+                      { id: 'center', icon: AlignCenter },
+                      { id: 'right', icon: AlignRight },
+                    ] as const
+                  ).map((al) => {
+                    const Icon = al.icon;
+                    const curAl = selectedElement?.type === 'text' ? selectedElement.align || 'left' : textAlign;
+                    return (
+                      <button
+                        key={al.id}
+                        type="button"
+                        onClick={() => {
+                          setTextAlign(al.id);
+                          if (selectedElement?.type === 'text') {
+                            updateElementById(selectedElement.id, { align: al.id });
+                          }
+                        }}
+                        className={`p-1 cursor-pointer ${
+                          curAl === al.id ? 'bg-slate-200 dark:bg-slate-700' : ''
+                        }`}
+                      >
+                        <Icon className="w-3 h-3" />
+                      </button>
+                    );
+                  })}
+                </div>
+
                 <select
                   value={
                     selectedElement?.type === 'text'
@@ -1522,40 +2175,46 @@ export function PdfImageAnnotator() {
                   }}
                   className="px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
                 >
-                  <option value="white">Light Card</option>
+                  <option value="none">No Card Fill</option>
+                  <option value="white">White Card</option>
                   <option value="dark">Dark Card</option>
-                  <option value="none">Transparent</option>
                 </select>
               </div>
             )}
 
-            {/* Redact Mode */}
+            {/* Whiteout / Redact Mode */}
             {(activeTool === 'redact' || selectedElement?.type === 'redact') && (
               <div className="flex items-center gap-1.5">
-                <span className="text-[11px] text-slate-400">Style</span>
-                {(['pixelate', 'solid'] as const).map((m) => (
+                <span className="text-[11px] text-slate-400">Cover Mode</span>
+                {(
+                  [
+                    { id: 'whiteout', label: 'Whiteout (Cover Text)' },
+                    { id: 'pixelate', label: 'Blur / Pixelate' },
+                    { id: 'solid', label: 'Solid Black' },
+                  ] as const
+                ).map((m) => (
                   <button
-                    key={m}
+                    key={m.id}
                     type="button"
                     onClick={() => {
-                      setRedactMode(m);
+                      setRedactMode(m.id);
                       if (selectedElement?.type === 'redact') {
-                        updateElementById(selectedElement.id, { mode: m });
+                        updateElementById(selectedElement.id, { mode: m.id });
                       }
                     }}
-                    className={`px-2.5 py-0.5 rounded border text-[11px] font-medium capitalize cursor-pointer ${
-                      (selectedElement?.type === 'redact' ? selectedElement.mode : redactMode) === m
+                    className={`px-2.5 py-0.5 rounded border text-[11px] font-medium cursor-pointer ${
+                      (selectedElement?.type === 'redact' ? selectedElement.mode : redactMode) === m.id
                         ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 border-transparent'
                         : 'border-slate-200 dark:border-slate-700'
                     }`}
                   >
-                    {m === 'pixelate' ? 'Blur / Pixelate' : 'Solid Black'}
+                    {m.label}
                   </button>
                 ))}
               </div>
             )}
 
-            {/* Overlay Image Selected Properties */}
+            {/* Overlay Picture / Signature Styling */}
             {selectedElement?.type === 'image-overlay' && (
               <div className="flex flex-wrap items-center gap-3">
                 <div className="flex items-center gap-1.5">
@@ -1566,16 +2225,11 @@ export function PdfImageAnnotator() {
                     max={100}
                     value={Math.round((selectedElement.opacity ?? 1) * 100)}
                     onChange={(e) =>
-                      updateElementById(
-                        selectedElement.id,
-                        { opacity: Number(e.target.value) / 100 },
-                        false
-                      )
+                      updateElementById(selectedElement.id, { opacity: Number(e.target.value) / 100 }, false)
                     }
-                    className="w-20 accent-brand-500 cursor-pointer"
+                    className="w-20 accent-emerald-600 cursor-pointer"
                   />
                 </div>
-
                 <div className="flex items-center gap-1.5">
                   <span className="text-[11px] text-slate-400">Round</span>
                   <input
@@ -1584,40 +2238,29 @@ export function PdfImageAnnotator() {
                     max={40}
                     value={selectedElement.borderRadius}
                     onChange={(e) =>
-                      updateElementById(
-                        selectedElement.id,
-                        { borderRadius: Number(e.target.value) },
-                        false
-                      )
+                      updateElementById(selectedElement.id, { borderRadius: Number(e.target.value) }, false)
                     }
-                    className="w-16 accent-brand-500 cursor-pointer"
+                    className="w-16 accent-emerald-600 cursor-pointer"
                   />
                 </div>
-
                 <label className="inline-flex items-center gap-1 text-[11px] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={keepAspectOnImageResize}
                     onChange={(e) => setKeepAspectOnImageResize(e.target.checked)}
-                    className="rounded accent-brand-500"
+                    className="rounded accent-emerald-600"
                   />
                   <span>Lock Aspect</span>
                 </label>
-
                 <button
                   type="button"
-                  onClick={() =>
-                    updateElementById(selectedElement.id, { shadow: !selectedElement.shadow })
-                  }
+                  onClick={() => updateElementById(selectedElement.id, { shadow: !selectedElement.shadow })}
                   className={`px-2 py-0.5 rounded border text-[11px] cursor-pointer ${
-                    selectedElement.shadow
-                      ? 'bg-brand-50 dark:bg-brand-950/50 border-brand-300 dark:border-brand-700 text-brand-700 dark:text-brand-300'
-                      : 'border-slate-200 dark:border-slate-700'
+                    selectedElement.shadow ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'border-slate-200 dark:border-slate-700'
                   }`}
                 >
                   Shadow
                 </button>
-
                 <button
                   type="button"
                   onClick={() =>
@@ -1626,9 +2269,7 @@ export function PdfImageAnnotator() {
                     })
                   }
                   className={`px-2 py-0.5 rounded border text-[11px] cursor-pointer ${
-                    selectedElement.borderWidth > 0
-                      ? 'bg-brand-50 dark:bg-brand-950/50 border-brand-300 dark:border-brand-700 text-brand-700 dark:text-brand-300'
-                      : 'border-slate-200 dark:border-slate-700'
+                    selectedElement.borderWidth > 0 ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'border-slate-200 dark:border-slate-700'
                   }`}
                 >
                   Frame
@@ -1691,114 +2332,352 @@ export function PdfImageAnnotator() {
             )}
           </div>
 
-          {/* Inline Text / Callout Label Editor Bar when active */}
-          {editingTextId && selectedElement && (selectedElement.type === 'text' || selectedElement.type === 'callout') && (
-            <div className="px-3 py-2 bg-brand-50/80 dark:bg-brand-950/40 border-b border-brand-200 dark:border-brand-800/70 flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-brand-700 dark:text-brand-300">
-                {selectedElement.type === 'text' ? 'Edit Note:' : `Step #${selectedElement.number} Label:`}
-              </span>
+          {/* Search Document Bar (PDFServices-style) */}
+          {searchOpen && (
+            <div className="px-3 py-2 bg-amber-50/80 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800/70 flex flex-wrap items-center gap-2 text-xs">
+              <Search className="w-3.5 h-3.5 text-amber-600 shrink-0" />
               <input
                 type="text"
                 autoFocus
-                value={editingDraftValue}
-                placeholder={
-                  selectedElement.type === 'text'
-                    ? 'Type your feedback note...'
-                    : 'Optional label beside step badge (e.g. Fix spacing)...'
-                }
+                value={searchQuery}
                 onChange={(e) => {
-                  const val = e.target.value;
-                  setEditingDraftValue(val);
-                  if (selectedElement.type === 'text') {
-                    updateElementById(selectedElement.id, { text: val }, false);
-                  } else {
-                    updateElementById(selectedElement.id, { label: val }, false);
-                  }
+                  setSearchQuery(e.target.value);
+                  setActiveMatchIdx(0);
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === 'Escape') {
-                    setEditingTextId(null);
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    jumpToSearchMatch(activeMatchIdx + (e.shiftKey ? -1 : 1));
                   }
                 }}
-                className="flex-1 min-w-[220px] px-2.5 py-1 rounded-lg border border-brand-300 dark:border-brand-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
+                placeholder="Search text inside PDF pages & text annotations..."
+                className="flex-1 min-w-[200px] px-2.5 py-1 rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 text-xs focus:outline-none"
               />
+              <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                {searchMatches.length === 0
+                  ? '0 of 0'
+                  : `${(activeMatchIdx % searchMatches.length) + 1} of ${searchMatches.length}`}
+              </span>
               <button
                 type="button"
-                onClick={() => setEditingTextId(null)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-brand-600 text-white text-xs font-medium cursor-pointer"
+                disabled={searchMatches.length === 0}
+                onClick={() => jumpToSearchMatch(activeMatchIdx - 1)}
+                className="px-2 py-1 rounded border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 disabled:opacity-40 cursor-pointer"
               >
-                <Check className="w-3.5 h-3.5" />
-                <span>Done</span>
+                Previous
+              </button>
+              <button
+                type="button"
+                disabled={searchMatches.length === 0}
+                onClick={() => jumpToSearchMatch(activeMatchIdx + 1)}
+                className="px-2 py-1 rounded border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 disabled:opacity-40 cursor-pointer"
+              >
+                Next
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchOpen(false);
+                  setSearchQuery('');
+                }}
+                className="px-2 py-1 text-slate-500 hover:text-slate-800 cursor-pointer"
+              >
+                Cancel
               </button>
             </div>
           )}
 
-          {/* Main Studio Body: Left Tool Dock + Interactive Canvas + Right Layers */}
-          <div className="flex flex-col md:flex-row min-h-[540px] max-h-[75vh]">
-            {/* Tool Dock */}
-            <div className="flex md:flex-col items-center gap-1 p-2 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 overflow-x-auto md:overflow-y-auto shrink-0">
-              {TOOL_BUTTONS.map((tool) => {
-                const Icon = tool.icon;
-                const active = activeTool === tool.id;
-                return (
-                  <button
-                    key={tool.id}
-                    type="button"
-                    onClick={() => setActiveTool(tool.id)}
-                    title={`${tool.label} (${tool.shortcut})`}
-                    className={`flex items-center justify-center w-9 h-9 rounded-xl transition shrink-0 cursor-pointer ${
-                      active
-                        ? 'bg-brand-600 text-white shadow-sm'
-                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                  </button>
-                );
-              })}
-
-              <div className="w-px h-6 md:w-6 md:h-px bg-slate-200 dark:bg-slate-800 my-1 shrink-0" />
-
-              <button
-                type="button"
-                onClick={() => overlayFileInputRef.current?.click()}
-                title="Place Overlay Picture (or Ctrl+V)"
-                className="flex items-center justify-center w-9 h-9 rounded-xl text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/60 transition shrink-0 cursor-pointer"
-              >
-                <ImagePlus className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Scrollable Canvas Viewport */}
-            <div
-              ref={viewportRef}
-              className={`flex-1 relative overflow-auto bg-slate-100 dark:bg-[#0B0F17] p-4 sm:p-6 flex items-start justify-center ${
-                isDraggingFile ? 'ring-2 ring-inset ring-brand-500' : ''
-              }`}
-            >
-              {currentPage && (
-                <div
-                  className="relative shadow-xl border border-slate-300/80 dark:border-slate-800 bg-white shrink-0"
-                  style={{
-                    width: Math.round(currentPage.width * zoom),
-                    height: Math.round(currentPage.height * zoom),
+          {/* Inline Text / Sticky Note / Step Callout Editor */}
+          {editingTextId &&
+            selectedElement &&
+            (selectedElement.type === 'text' ||
+              selectedElement.type === 'note' ||
+              selectedElement.type === 'callout') && (
+              <div className="px-3 py-2 bg-emerald-50/80 dark:bg-emerald-950/40 border-b border-emerald-200 dark:border-emerald-800/70 flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+                  {selectedElement.type === 'text'
+                    ? 'Edit Text:'
+                    : selectedElement.type === 'note'
+                    ? 'Edit Note:'
+                    : `Step #${selectedElement.number} Label:`}
+                </span>
+                <input
+                  type="text"
+                  autoFocus
+                  value={editingDraftValue}
+                  placeholder={
+                    selectedElement.type === 'callout'
+                      ? 'Optional label beside step badge...'
+                      : 'Type text...'
+                  }
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setEditingDraftValue(val);
+                    if (selectedElement.type === 'callout') {
+                      updateElementById(selectedElement.id, { label: val }, false);
+                    } else {
+                      updateElementById(selectedElement.id, { text: val }, false);
+                    }
                   }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === 'Escape') {
+                      setEditingTextId(null);
+                    }
+                  }}
+                  className="flex-1 min-w-[220px] px-2.5 py-1 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                />
+                <button
+                  type="button"
+                  onClick={() => setEditingTextId(null)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-700 text-white text-xs font-medium cursor-pointer"
                 >
-                  <canvas
-                    ref={canvasRef}
-                    onPointerDown={handleCanvasPointerDown}
-                    onPointerMove={handleCanvasPointerMove}
-                    onPointerUp={handleCanvasPointerUp}
-                    onDoubleClick={handleCanvasDoubleClick}
-                    className={`w-full h-full touch-none block ${
-                      activeTool === 'select' ? 'cursor-default' : 'cursor-crosshair'
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Done</span>
+                </button>
+              </div>
+            )}
+
+          {/* 4. Studio Body: Left Pages Sidebar + Interactive Center Canvas + Right Layers */}
+          <div className="flex flex-col md:flex-row min-h-[580px] max-h-[76vh] relative">
+            {/* Left Page Thumbnails Rail (PDFServices-style) */}
+            {showPagesRail && (
+              <div className="w-full md:w-44 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 flex flex-col max-h-40 md:max-h-none shrink-0">
+                <div className="p-2 border-b border-slate-200 dark:border-slate-800 relative flex items-center justify-between gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setAddPagesMenuOpen((o) => !o)}
+                    className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-emerald-500 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Add pages</span>
+                    <ChevronDown className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowPagesRail(false)}
+                    className="p-1 text-slate-400 hover:text-slate-700 hidden md:inline-flex cursor-pointer"
+                    title="Hide pages rail"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+
+                  {addPagesMenuOpen && (
+                    <div className="absolute left-2 top-full mt-1 w-40 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-xl p-1 z-40 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => handleAddBlankPage(currentPageIdx)}
+                        className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-900 cursor-pointer"
+                      >
+                        Blank page here
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAddPagesMenuOpen(false);
+                          mergeFileInputRef.current?.click();
+                        }}
+                        className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-900 cursor-pointer"
+                      >
+                        From PDF / Image...
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex-1 overflow-x-auto md:overflow-y-auto p-2 flex md:flex-col gap-2">
+                  {pages.map((pg, idx) => {
+                    const isActive = idx === currentPageIdx;
+                    return (
+                      <div
+                        key={pg.id}
+                        onClick={() => {
+                          setCurrentPageIdx(idx);
+                          setSelectedId(null);
+                        }}
+                        className={`group shrink-0 w-24 md:w-full rounded-xl p-1.5 border-2 cursor-pointer transition bg-white dark:bg-slate-950 ${
+                          isActive
+                            ? 'border-emerald-600 ring-2 ring-emerald-500/20'
+                            : 'border-slate-200 dark:border-slate-800 hover:border-slate-400'
+                        }`}
+                      >
+                        <div className="aspect-[3/4] rounded-lg bg-slate-100 dark:bg-slate-900 flex items-center justify-center overflow-hidden">
+                          {thumbs[pg.id] ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={thumbs[pg.id]} alt={`Page ${idx + 1}`} className="max-h-full max-w-full object-contain" />
+                          ) : (
+                            <span className="text-[11px] text-slate-400">{idx + 1}</span>
+                          )}
+                        </div>
+                        <div className="mt-1 px-0.5 flex items-center justify-between text-[10px]">
+                          <span className="font-mono font-semibold text-slate-500">
+                            {idx + 1}
+                          </span>
+                          <div
+                            className="hidden group-hover:flex items-center gap-0.5"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleRotatePages(new Set([pg.id]), 90)}
+                              className="p-0.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer"
+                              title="Rotate 90°"
+                            >
+                              <RotateCw className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => commitPagesWithHistory((p) => duplicatePageAt(p, idx))}
+                              className="p-0.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer"
+                              title="Duplicate page"
+                            >
+                              <CopyPlus className="w-3 h-3" />
+                            </button>
+                            {pages.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeletePages(new Set([pg.id]))}
+                                className="p-0.5 rounded hover:bg-rose-50 text-rose-500 cursor-pointer"
+                                title="Delete page"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Center Viewport + Floating Bottom Navigation Pill */}
+            <div className="flex-1 relative flex flex-col overflow-hidden bg-[#EEF2F6] dark:bg-[#0B0F17]">
+              {!showPagesRail && (
+                <button
+                  type="button"
+                  onClick={() => setShowPagesRail(true)}
+                  className="absolute top-3 left-3 z-20 px-2.5 py-1 rounded-lg bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700 text-[11px] font-medium shadow-sm cursor-pointer"
+                >
+                  Show Pages ({pages.length})
+                </button>
+              )}
+
+              <div
+                ref={viewportRef}
+                className={`flex-1 overflow-auto p-4 sm:p-8 flex items-start justify-center ${
+                  isDraggingFile ? 'ring-2 ring-inset ring-emerald-500' : ''
+                }`}
+              >
+                {currentPage && (
+                  <div
+                    className="relative shadow-xl border border-slate-300/80 dark:border-slate-800 bg-white shrink-0 mb-14"
+                    style={{
+                      width: Math.round(currentPage.width * zoom),
+                      height: Math.round(currentPage.height * zoom),
+                    }}
+                  >
+                    <canvas
+                      ref={canvasRef}
+                      onPointerDown={handleCanvasPointerDown}
+                      onPointerMove={handleCanvasPointerMove}
+                      onPointerUp={handleCanvasPointerUp}
+                      onDoubleClick={handleCanvasDoubleClick}
+                      className={`w-full h-full touch-none block ${
+                        activeTool === 'pan'
+                          ? 'cursor-grab active:cursor-grabbing'
+                          : activeTool === 'select'
+                          ? 'cursor-default'
+                          : 'cursor-crosshair'
+                      }`}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Floating Bottom-Center Dark Pill (PDFServices-style Page & Zoom Controls) */}
+              {currentPage && (
+                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-slate-900/90 text-white shadow-xl backdrop-blur-md text-xs">
+                  <button
+                    type="button"
+                    disabled={currentPageIdx === 0}
+                    onClick={() => {
+                      setCurrentPageIdx((i) => Math.max(0, i - 1));
+                      setSelectedId(null);
+                    }}
+                    className="p-1 rounded-full hover:bg-white/15 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                    title="Previous Page"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="px-1.5 font-mono text-[11px] tabular-nums">
+                    {currentPageIdx + 1} / {pages.length}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={currentPageIdx >= pages.length - 1}
+                    onClick={() => {
+                      setCurrentPageIdx((i) => Math.min(pages.length - 1, i + 1));
+                      setSelectedId(null);
+                    }}
+                    className="p-1 rounded-full hover:bg-white/15 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                    title="Next Page"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+
+                  <div className="h-3.5 w-px bg-white/20 mx-1" />
+
+                  <button
+                    type="button"
+                    onClick={() => setZoom((z) => clampZoom(z - 0.15))}
+                    className="p-1 rounded-full hover:bg-white/15 cursor-pointer"
+                    title="Zoom Out"
+                  >
+                    <ZoomOut className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fitZoomToPage(currentPage.width, currentPage.height)}
+                    className="px-1.5 font-mono text-[11px] hover:text-emerald-300 cursor-pointer"
+                    title="Fit to screen"
+                  >
+                    {Math.round(zoom * 100)}%
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setZoom((z) => clampZoom(z + 0.15))}
+                    className="p-1 rounded-full hover:bg-white/15 cursor-pointer"
+                    title="Zoom In"
+                  >
+                    <ZoomIn className="w-3.5 h-3.5" />
+                  </button>
+
+                  <div className="h-3.5 w-px bg-white/20 mx-1" />
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTool(activeTool === 'pan' ? 'select' : 'pan')}
+                    className={`p-1 rounded-full cursor-pointer ${
+                      activeTool === 'pan' ? 'bg-emerald-500 text-white' : 'hover:bg-white/15'
                     }`}
-                  />
+                    title="Pan / Scroll Hand Tool"
+                  >
+                    <Hand className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fitZoomToPage(currentPage.width, currentPage.height)}
+                    className="p-1 rounded-full hover:bg-white/15 cursor-pointer"
+                    title="Fit Page"
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               )}
 
               {isLoading && (
-                <div className="absolute inset-0 bg-white/75 dark:bg-slate-950/75 backdrop-blur-xs flex items-center justify-center z-20">
+                <div className="absolute inset-0 bg-white/75 dark:bg-slate-950/75 backdrop-blur-xs flex items-center justify-center z-30">
                   <div className="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-medium shadow-lg">
                     {loadingMsg || 'Processing...'}
                   </div>
@@ -1806,9 +2685,9 @@ export function PdfImageAnnotator() {
               )}
             </div>
 
-            {/* Right Layers & Pages Inspector */}
+            {/* Right Layers Inspector */}
             {showLayersPanel && currentPage && (
-              <div className="w-full md:w-60 border-t md:border-t-0 md:border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 flex flex-col max-h-56 md:max-h-none shrink-0">
+              <div className="w-full md:w-56 border-t md:border-t-0 md:border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 flex flex-col max-h-48 md:max-h-none shrink-0">
                 <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     Layers ({currentPage.elements.length + (currentPage.baseImageId ? 1 : 0)})
@@ -1816,14 +2695,13 @@ export function PdfImageAnnotator() {
                   <button
                     type="button"
                     onClick={() => overlayFileInputRef.current?.click()}
-                    className="text-[11px] font-medium text-brand-600 dark:text-brand-400 hover:underline cursor-pointer"
+                    className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
                   >
-                    + Overlay
+                    + Picture
                   </button>
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-2 space-y-1 text-xs">
-                  {/* Show top z-order first */}
                   {[...currentPage.elements].reverse().map((el) => {
                     const isSel = el.id === selectedId;
                     return (
@@ -1835,7 +2713,7 @@ export function PdfImageAnnotator() {
                         }}
                         className={`flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg cursor-pointer transition ${
                           isSel
-                            ? 'bg-brand-50 dark:bg-brand-950/60 border border-brand-200 dark:border-brand-800 text-brand-700 dark:text-brand-300'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
                             : 'hover:bg-slate-100 dark:hover:bg-slate-900 text-slate-700 dark:text-slate-300 border border-transparent'
                         }`}
                       >
@@ -1849,7 +2727,7 @@ export function PdfImageAnnotator() {
                           <button
                             type="button"
                             onClick={() => updateElementById(el.id, { locked: !el.locked })}
-                            className="p-1 rounded hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                            className="p-1 rounded hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-400 cursor-pointer"
                             title={el.locked ? 'Unlock' : 'Lock'}
                           >
                             {el.locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
@@ -1866,8 +2744,8 @@ export function PdfImageAnnotator() {
                               );
                               if (selectedId === el.id) setSelectedId(null);
                             }}
-                            className="p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-950/60 text-slate-400 hover:text-rose-600 cursor-pointer"
-                            title="Remove layer"
+                            className="p-1 rounded hover:bg-rose-100 text-slate-400 hover:text-rose-600 cursor-pointer"
+                            title="Remove"
                           >
                             <X className="w-3 h-3" />
                           </button>
@@ -1876,14 +2754,13 @@ export function PdfImageAnnotator() {
                     );
                   })}
 
-                  {/* Locked Base Document / Photo Layer */}
-                  <div className="flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900/70 text-slate-500 dark:text-slate-400 border border-slate-200/60 dark:border-slate-800/60">
+                  <div className="flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900/70 text-slate-500 border border-slate-200/60 dark:border-slate-800/60">
                     <span className="truncate">
                       {sourceKind === 'pdf'
-                        ? `Base PDF Page ${currentPage.pageNumber}`
+                        ? `PDF Page ${currentPage.pageNumber}`
                         : sourceKind === 'image'
                         ? 'Base Picture'
-                        : 'Canvas Background'}
+                        : 'Page Canvas'}
                     </span>
                     <Lock className="w-3 h-3 shrink-0 opacity-60" />
                   </div>
@@ -1892,30 +2769,73 @@ export function PdfImageAnnotator() {
             )}
           </div>
 
-          {/* Bottom Tips Bar */}
+          {/* Bottom Error / Tips Strip */}
           {errorMsg ? (
             <div className="px-3 py-2 bg-rose-50 dark:bg-rose-950/60 border-t border-rose-200 dark:border-rose-800 flex items-center justify-between text-xs text-rose-700 dark:text-rose-300">
               <span>{errorMsg}</span>
-              <button
-                type="button"
-                onClick={() => setErrorMsg(null)}
-                className="underline font-medium cursor-pointer"
-              >
+              <button type="button" onClick={() => setErrorMsg(null)} className="underline font-medium cursor-pointer">
                 Dismiss
               </button>
             </div>
           ) : (
             <div className="px-3 py-1.5 bg-slate-50 dark:bg-slate-900/70 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
               <span>
-                Tip: Click <strong>+ Place Picture</strong> (or press <strong>Ctrl+V</strong> / drag-drop an image) to overlay a second screenshot, resize it, and mark over both!
+                Tip: Use <strong>Whiteout</strong> to cover old text cleanly, <strong>Sign</strong> for handwritten signatures, or <strong>+ Picture</strong> to overlay a screenshot.
               </span>
               <span className="hidden sm:inline">
-                Double-click text/step callouts to edit • Delete/Backspace removes selected
+                Double-click text/notes/steps to edit • Press <kbd className="font-mono">Ctrl+F</kbd> to search
               </span>
             </div>
           )}
         </div>
       )}
+
+      {/* Modals */}
+      <SignatureModal
+        open={signModalOpen}
+        onClose={() => setSignModalOpen(false)}
+        onApplySignature={(blob, label) => void addOverlayImageFile(blob, label || 'Signature', true)}
+      />
+
+      <StampModal
+        open={stampModalOpen}
+        onClose={() => setStampModalOpen(false)}
+        onPlaceStamp={handlePlaceStamp}
+      />
+
+      <ManagePagesModal
+        open={managePagesOpen}
+        pages={pages}
+        thumbs={thumbs}
+        onClose={() => setManagePagesOpen(false)}
+        onRotatePages={handleRotatePages}
+        onDuplicatePages={handleDuplicatePages}
+        onDeletePages={handleDeletePages}
+        onMovePage={(fromIdx, toIdx) => {
+          commitPagesWithHistory((prev) => movePageIndex(prev, fromIdx, toIdx));
+          setCurrentPageIdx(toIdx);
+        }}
+        onAddBlankPage={() => handleAddBlankPage(pages.length - 1)}
+        onMergePdfFile={() => mergeFileInputRef.current?.click()}
+        onExportSelectedPdf={(ids) => void handleExportSelectedPdf(ids)}
+        onJumpToPage={(idx) => {
+          setCurrentPageIdx(idx);
+          setSelectedId(null);
+        }}
+      />
+
+      <ExportModal
+        open={exportModalOpen}
+        defaultFileName={sourceFileName}
+        pageCount={pages.length}
+        currentPageNumber={(currentPage?.pageNumber ?? 1)}
+        isExporting={isLoading}
+        onClose={() => setExportModalOpen(false)}
+        onExport={(name, fmt) => void handleExportFormat(name, fmt)}
+        onCopyImage={() => void handleCopyCurrentPage()}
+        onPrint={handlePrintPages}
+        copied={copiedNotice}
+      />
     </div>
   );
 }
