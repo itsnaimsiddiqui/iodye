@@ -156,7 +156,7 @@ export function Header() {
           <div className="flex items-center gap-3 min-w-0">
             <Link
               href="/"
-              className="flex items-center gap-3 group focus:outline-none focus:ring-2 focus:ring-brand-500/20 rounded-lg shrink-0"
+              className="flex items-center gap-3 group outline-none focus:outline-none focus-visible:outline-none shrink-0"
               aria-label="iodye homepage"
             >
               <div className="relative h-8 w-28 sm:w-30 flex items-center">
