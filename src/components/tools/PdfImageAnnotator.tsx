@@ -827,10 +827,10 @@ export function PdfImageAnnotator() {
           name: fileName.replace(/\.[^.]+$/, ''),
           naturalWidth: natW,
           naturalHeight: natH,
-          borderRadius: isSignature ? 0 : 8,
-          borderWidth: isSignature ? 0 : 2,
+          borderRadius: 0,
+          borderWidth: 0,
           borderColor: '#0EA5E9',
-          shadow: !isSignature,
+          shadow: false,
           opacity: 1,
         };
 
@@ -2598,7 +2598,9 @@ export function PdfImageAnnotator() {
                   />
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] text-slate-400">Round</span>
+                  <span className="text-[11px] text-slate-400">
+                    Round ({selectedElement.borderRadius}px)
+                  </span>
                   <input
                     type="range"
                     min={0}
@@ -2641,6 +2643,51 @@ export function PdfImageAnnotator() {
                 >
                   Frame
                 </button>
+                {selectedElement.borderWidth > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 pl-2 border-l border-slate-200 dark:border-slate-700">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] text-slate-400">
+                        Width ({selectedElement.borderWidth}px)
+                      </span>
+                      <input
+                        type="range"
+                        min={1}
+                        max={24}
+                        value={selectedElement.borderWidth}
+                        onChange={(e) =>
+                          updateElementById(selectedElement.id, { borderWidth: Number(e.target.value) }, false)
+                        }
+                        className="w-16 accent-emerald-600 cursor-pointer"
+                      />
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <span className="text-[11px] text-slate-400">Color</span>
+                      {['#0EA5E9', '#EF4444', '#10B981', '#F59E0B', '#0F172A', '#FFFFFF'].map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => updateElementById(selectedElement.id, { borderColor: c })}
+                          className={`w-4 h-4 rounded-full border cursor-pointer transition ${
+                            selectedElement.borderColor.toLowerCase() === c.toLowerCase()
+                              ? 'ring-2 ring-emerald-500 ring-offset-1 dark:ring-offset-slate-900 border-slate-400'
+                              : 'border-slate-300 dark:border-slate-600'
+                          }`}
+                          style={{ backgroundColor: c }}
+                          title={`Frame color ${c}`}
+                        />
+                      ))}
+                      <input
+                        type="color"
+                        value={selectedElement.borderColor}
+                        onChange={(e) =>
+                          updateElementById(selectedElement.id, { borderColor: e.target.value }, false)
+                        }
+                        className="w-6 h-5 p-0 border border-slate-300 dark:border-slate-600 rounded cursor-pointer bg-transparent"
+                        title="Custom frame color"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
