@@ -1425,7 +1425,7 @@ export async function createMultiPagePdfFromCanvasPages(
   renderDpi = 300
 ): Promise<Uint8Array> {
   const streams: PdfPageStreamInput[] = [];
-  const flateBudgetBytes = 2_600_000;
+  const flateBudgetBytes = 4_800_000;
 
   for (const canvas of canvases) {
     const w = canvas.width;
@@ -1461,7 +1461,7 @@ export async function createMultiPagePdfFromCanvasPages(
       canvas.toBlob(
         (b) => (b ? resolve(b) : reject(new Error('Canvas JPEG fallback failed.'))),
         'image/jpeg',
-        0.96
+        0.97
       );
     });
     const jpegBytes = new Uint8Array(await blob.arrayBuffer());

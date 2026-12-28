@@ -1426,31 +1426,43 @@ export function drawSelectionChrome(ctx: CanvasRenderingContext2D, el: Annotatio
 }
 
 /**
- * Exports all annotated pages into a crisp lossless (/FlateDecode) multi-page PDF binary.
+ * Exports all annotated pages into a crisp 300 DPI lossless (/FlateDecode) multi-page PDF binary.
  */
 export async function exportAnnotatedPagesToPdfBytes(
   pages: AnnotatedPage[],
-  imageMap: Map<string, CanvasImageSource>
+  imageMap: Map<string, CanvasImageSource>,
+  exportScale = 2
 ): Promise<Uint8Array> {
-  const canvases = pages.map((pg) => renderAnnotatedPageToCanvas(pg, imageMap, null, null));
-  return await createMultiPagePdfFromCanvasPages(canvases, 150);
+  const canvases = pages.map((pg) => {
+    const cappedScale = Math.max(
+      1,
+      Math.min(exportScale, 4200 / Math.max(1, pg.width, pg.height))
+    );
+    return renderAnnotatedPageToCanvas(pg, imageMap, null, null, undefined, cappedScale);
+  });
+  return await createMultiPagePdfFromCanvasPages(canvases, 300);
 }
 
 /**
- * Renders a single page cleanly to PNG or JPG Blob.
+ * Renders a single page cleanly to PNG or JPG Blob at high sharpness.
  */
 export async function exportAnnotatedPageToImageBlob(
   page: AnnotatedPage,
   imageMap: Map<string, CanvasImageSource>,
-  format: 'png' | 'jpg' = 'png'
+  format: 'png' | 'jpg' = 'png',
+  exportScale = 1.5
 ): Promise<Blob> {
-  const canvas = renderAnnotatedPageToCanvas(page, imageMap, null, null);
+  const cappedScale = Math.max(
+    1,
+    Math.min(exportScale, 4200 / Math.max(1, page.width, page.height))
+  );
+  const canvas = renderAnnotatedPageToCanvas(page, imageMap, null, null, undefined, cappedScale);
   const mime = format === 'png' ? 'image/png' : 'image/jpeg';
   return await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
       (b) => (b ? resolve(b) : reject(new Error('Image export failed.'))),
       mime,
-      format === 'jpg' ? 0.95 : undefined
+      format === 'jpg' ? 0.96 : undefined
     );
   });
 }

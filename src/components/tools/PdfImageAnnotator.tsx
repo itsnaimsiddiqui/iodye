@@ -171,6 +171,7 @@ export function PdfImageAnnotator() {
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
   const [editingDraftValue, setEditingDraftValue] = useState('');
   const [zoom, setZoom] = useState(1);
+  const [isSpacePanning, setIsSpacePanning] = useState(false);
   const [keepAspectOnImageResize, setKeepAspectOnImageResize] = useState(true);
   const [showPagesRail, setShowPagesRail] = useState(true);
   const [showLayersPanel, setShowLayersPanel] = useState(false);
@@ -223,6 +224,7 @@ export function PdfImageAnnotator() {
   >(new Map());
   const pdfHiResCacheRef = useRef<Map<string, { scale: number; canvas: HTMLCanvasElement }>>(new Map());
   const dragRef = useRef<DragState | null>(null);
+  const spacePressedRef = useRef(false);
   const draftRenderRef = useRef<AnnotationElement | null>(null);
   const pagesRef = useRef<AnnotatedPage[]>(pages);
   pagesRef.current = pages;
@@ -912,6 +914,43 @@ export function PdfImageAnnotator() {
         return;
       }
 
+      // Spacebar Hold-to-Pan
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (!spacePressedRef.current) {
+          spacePressedRef.current = true;
+          setIsSpacePanning(true);
+        }
+        return;
+      }
+
+      // Zoom In / Out / Fit / 100% Keyboard Shortcuts (+, -, 0, 1 with or without Ctrl/Cmd)
+      const isZoomInKey = e.key === '+' || e.key === '=' || e.code === 'NumpadAdd';
+      const isZoomOutKey = e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract';
+      if (isZoomInKey) {
+        e.preventDefault();
+        setZoom((z) => clampZoom(z + 0.15));
+        return;
+      }
+      if (isZoomOutKey) {
+        e.preventDefault();
+        setZoom((z) => clampZoom(z - 0.15));
+        return;
+      }
+      if (e.key === '0' && (e.metaKey || e.ctrlKey || !e.shiftKey)) {
+        const pg = pagesRef.current[currentPageIdx];
+        if (pg) {
+          e.preventDefault();
+          fitZoomToPage(pg.width, pg.height);
+        }
+        return;
+      }
+      if (e.key === '1' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        setZoom(1);
+        return;
+      }
+
       if (e.key === 'Delete' || e.key === 'Backspace') {
         if (selectedId) {
           e.preventDefault();
@@ -951,9 +990,42 @@ export function PdfImageAnnotator() {
       }
     };
 
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        spacePressedRef.current = false;
+        setIsSpacePanning(false);
+      }
+    };
+
+    const onBlur = () => {
+      spacePressedRef.current = false;
+      setIsSpacePanning(false);
+    };
+
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [deleteSelectedElement, duplicateSelectedElement, handleRedo, handleUndo, selectedId]);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [currentPageIdx, deleteSelectedElement, duplicateSelectedElement, fitZoomToPage, handleRedo, handleUndo, selectedId]);
+
+  // Smooth Ctrl/Cmd + Wheel or Trackpad Pinch-to-Zoom on Canvas Viewport
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 0.1 : -0.1;
+        setZoom((z) => clampZoom(z + delta));
+      }
+    };
+    vp.addEventListener('wheel', onWheel, { passive: false });
+    return () => vp.removeEventListener('wheel', onWheel);
+  }, [pages.length]);
 
   /* -------------------------------------------------------------------------- */
   /*                      Pointer Interactions on Canvas                        */
@@ -987,7 +1059,8 @@ export function PdfImageAnnotator() {
   };
 
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!currentPage || e.button !== 0) return;
+    if (!currentPage) return;
+    if (e.button !== 0 && e.button !== 1) return;
     setShapesMenuOpen(false);
     setAddPagesMenuOpen(false);
     if (editingTextId) {
@@ -997,8 +1070,9 @@ export function PdfImageAnnotator() {
     const pt = getCanvasPoint(e);
     e.currentTarget.setPointerCapture(e.pointerId);
 
-    // 0. Pan Hand tool
-    if (activeTool === 'pan') {
+    // 0. Pan Hand tool OR Space+Drag OR Middle-Mouse Drag
+    if (activeTool === 'pan' || spacePressedRef.current || e.button === 1) {
+      if (e.button === 1) e.preventDefault();
       const vp = viewportRef.current;
       dragRef.current = {
         mode: 'pan',
@@ -1434,20 +1508,68 @@ export function PdfImageAnnotator() {
   /*                               Export Actions                               */
   /* -------------------------------------------------------------------------- */
 
+  const buildHighResExportImageMap = useCallback(
+    async (targetPages: AnnotatedPage[], scaleMultiplier = 2): Promise<Map<string, CanvasImageSource>> => {
+      const exportMap = new Map<string, CanvasImageSource>(imageMapRef.current);
+
+      for (let i = 0; i < targetPages.length; i++) {
+        const pg = targetPages[i];
+        const baseId = pg.baseImageId;
+        if (!baseId) continue;
+
+        const pdfEntry = pdfPagesMapRef.current.get(baseId);
+        if (!pdfEntry) continue;
+
+        const cached = pdfHiResCacheRef.current.get(baseId);
+        if (cached && cached.scale >= scaleMultiplier) {
+          exportMap.set(baseId, cached.canvas);
+          continue;
+        }
+
+        setLoadingMsg(`Rendering high-DPI page ${i + 1} of ${targetPages.length}...`);
+        const rot = pg.rotationDeg ?? 0;
+        const unrotatedW = rot === 90 || rot === 270 ? pg.height : pg.width;
+        const unrotatedH = rot === 90 || rot === 270 ? pg.width : pg.height;
+        const safeScale = Math.min(scaleMultiplier, 4200 / Math.max(1, unrotatedW, unrotatedH));
+        const viewport = pdfEntry.pdfPage.getViewport({
+          scale: pdfEntry.logicalPdfScale * safeScale,
+        });
+
+        const hiCanvas = document.createElement('canvas');
+        hiCanvas.width = Math.max(1, Math.round(unrotatedW * safeScale));
+        hiCanvas.height = Math.max(1, Math.round(unrotatedH * safeScale));
+        const hiCtx = hiCanvas.getContext('2d');
+        if (hiCtx) {
+          hiCtx.fillStyle = '#FFFFFF';
+          hiCtx.fillRect(0, 0, hiCanvas.width, hiCanvas.height);
+          await pdfEntry.pdfPage.render({ canvas: hiCanvas, canvasContext: hiCtx, viewport }).promise;
+          pdfHiResCacheRef.current.set(baseId, { scale: safeScale, canvas: hiCanvas });
+          exportMap.set(baseId, hiCanvas);
+        }
+      }
+
+      return exportMap;
+    },
+    []
+  );
+
   const handleExportFormat = async (outBaseName: string, format: AnnotatorExportFormat) => {
     if (pages.length === 0) return;
     setIsLoading(true);
-    setLoadingMsg(`Generating ${format.toUpperCase()} locally...`);
+    setLoadingMsg(`Preparing high-resolution ${format.toUpperCase()}...`);
     try {
       setSourceFileName(outBaseName);
       if (format === 'pdf') {
-        const pdfBytes = await exportAnnotatedPagesToPdfBytes(pages, imageMapRef.current);
+        const exportMap = await buildHighResExportImageMap(pages, 2);
+        const pdfBytes = await exportAnnotatedPagesToPdfBytes(pages, exportMap, 2);
         downloadBlobFile(new Blob([pdfBytes.buffer as ArrayBuffer], { type: 'application/pdf' }), `${outBaseName}.pdf`);
       } else if (format === 'zip') {
-        const zipBlob = await exportAnnotatedPagesToZipBlob(pages, imageMapRef.current);
+        const exportMap = await buildHighResExportImageMap(pages, 1.5);
+        const zipBlob = await exportAnnotatedPagesToZipBlob(pages, exportMap);
         downloadBlobFile(zipBlob, `${outBaseName}-pages.zip`);
       } else if (currentPage) {
-        const imgBlob = await exportAnnotatedPageToImageBlob(currentPage, imageMapRef.current, format);
+        const exportMap = await buildHighResExportImageMap([currentPage], 2);
+        const imgBlob = await exportAnnotatedPageToImageBlob(currentPage, exportMap, format, 2);
         const pageSuffix = pages.length > 1 ? `-p${currentPage.pageNumber}` : '';
         downloadBlobFile(imgBlob, `${outBaseName}${pageSuffix}.${format}`);
       }
@@ -1464,9 +1586,10 @@ export function PdfImageAnnotator() {
     const subset = pages.filter((p) => selectedIds.has(p.id));
     if (subset.length === 0) return;
     setIsLoading(true);
-    setLoadingMsg(`Splitting ${subset.length} selected page(s) to PDF...`);
+    setLoadingMsg(`Splitting ${subset.length} selected page(s) at 300 DPI...`);
     try {
-      const pdfBytes = await exportAnnotatedPagesToPdfBytes(subset, imageMapRef.current);
+      const exportMap = await buildHighResExportImageMap(subset, 2);
+      const pdfBytes = await exportAnnotatedPagesToPdfBytes(subset, exportMap, 2);
       downloadBlobFile(
         new Blob([pdfBytes.buffer as ArrayBuffer], { type: 'application/pdf' }),
         `${sourceFileName}-selected.pdf`
@@ -2672,32 +2795,34 @@ export function PdfImageAnnotator() {
 
               <div
                 ref={viewportRef}
-                className={`flex-1 overflow-auto p-4 sm:p-8 flex items-start justify-center ${
+                className={`flex-1 overflow-auto p-4 sm:p-8 ${
                   isDraggingFile ? 'ring-2 ring-inset ring-emerald-500' : ''
                 }`}
               >
                 {currentPage && (
-                  <div
-                    className="relative shadow-xl border border-slate-300/80 dark:border-slate-800 bg-white shrink-0 mb-14"
-                    style={{
-                      width: Math.round(currentPage.width * zoom),
-                      height: Math.round(currentPage.height * zoom),
-                    }}
-                  >
-                    <canvas
-                      ref={canvasRef}
-                      onPointerDown={handleCanvasPointerDown}
-                      onPointerMove={handleCanvasPointerMove}
-                      onPointerUp={handleCanvasPointerUp}
-                      onDoubleClick={handleCanvasDoubleClick}
-                      className={`w-full h-full touch-none block ${
-                        activeTool === 'pan'
-                          ? 'cursor-grab active:cursor-grabbing'
-                          : activeTool === 'select'
-                          ? 'cursor-default'
-                          : 'cursor-crosshair'
-                      }`}
-                    />
+                  <div className="min-w-full w-max flex justify-center">
+                    <div
+                      className="relative shadow-xl border border-slate-300/80 dark:border-slate-800 bg-white shrink-0 mb-14"
+                      style={{
+                        width: Math.round(currentPage.width * zoom),
+                        height: Math.round(currentPage.height * zoom),
+                      }}
+                    >
+                      <canvas
+                        ref={canvasRef}
+                        onPointerDown={handleCanvasPointerDown}
+                        onPointerMove={handleCanvasPointerMove}
+                        onPointerUp={handleCanvasPointerUp}
+                        onDoubleClick={handleCanvasDoubleClick}
+                        className={`w-full h-full touch-none block ${
+                          activeTool === 'pan' || isSpacePanning
+                            ? 'cursor-grab active:cursor-grabbing'
+                            : activeTool === 'select'
+                            ? 'cursor-default'
+                            : 'cursor-crosshair'
+                        }`}
+                      />
+                    </div>
                   </div>
                 )}
               </div>
@@ -2739,7 +2864,7 @@ export function PdfImageAnnotator() {
                     type="button"
                     onClick={() => setZoom((z) => clampZoom(z - 0.15))}
                     className="p-1 rounded-full hover:bg-white/15 cursor-pointer"
-                    title="Zoom Out"
+                    title="Zoom Out (- or Ctrl+-)"
                   >
                     <ZoomOut className="w-3.5 h-3.5" />
                   </button>
@@ -2747,7 +2872,7 @@ export function PdfImageAnnotator() {
                     type="button"
                     onClick={() => fitZoomToPage(currentPage.width, currentPage.height)}
                     className="px-1.5 font-mono text-[11px] hover:text-emerald-300 cursor-pointer"
-                    title="Fit to screen"
+                    title="Fit to screen (0)"
                   >
                     {Math.round(zoom * 100)}%
                   </button>
@@ -2755,7 +2880,7 @@ export function PdfImageAnnotator() {
                     type="button"
                     onClick={() => setZoom((z) => clampZoom(z + 0.15))}
                     className="p-1 rounded-full hover:bg-white/15 cursor-pointer"
-                    title="Zoom In"
+                    title="Zoom In (+ or Ctrl++)"
                   >
                     <ZoomIn className="w-3.5 h-3.5" />
                   </button>
@@ -2887,10 +3012,10 @@ export function PdfImageAnnotator() {
           ) : (
             <div className="px-3 py-1.5 bg-slate-50 dark:bg-slate-900/70 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
               <span>
-                Tip: Use <strong>Whiteout</strong> to cover old text cleanly, <strong>Sign</strong> for handwritten signatures, or <strong>+ Picture</strong> to overlay a screenshot.
+                Tip: Hold <strong>Space + Drag</strong> to pan when zoomed • Shortcuts: <kbd className="font-mono">+</kbd>/<kbd className="font-mono">-</kbd> Zoom, <kbd className="font-mono">0</kbd> Fit, <kbd className="font-mono">Ctrl+F</kbd> Search
               </span>
               <span className="hidden sm:inline">
-                Double-click text/notes/steps to edit • Press <kbd className="font-mono">Ctrl+F</kbd> to search
+                Double-click text/notes/steps to edit • <strong>Done ✓</strong> saves 300 DPI lossless PDF
               </span>
             </div>
           )}
