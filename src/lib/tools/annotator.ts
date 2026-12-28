@@ -202,6 +202,16 @@ export interface PdfSearchRun {
   height: number;
 }
 
+export interface PdfSourceRef {
+  sourceKey: string;
+  pageIndex: number;
+}
+
+export interface RawImageBytesEntry {
+  bytes: Uint8Array;
+  mimeType: string;
+}
+
 export interface AnnotatedPage {
   id: string;
   pageNumber: number;
@@ -209,6 +219,7 @@ export interface AnnotatedPage {
   height: number;
   backgroundColor: string;
   baseImageId?: string;
+  pdfSource?: PdfSourceRef;
   rotationDeg?: 0 | 90 | 180 | 270;
   searchRuns?: PdfSearchRun[];
   elements: AnnotationElement[];

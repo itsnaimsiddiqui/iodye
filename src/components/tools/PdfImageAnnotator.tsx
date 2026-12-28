@@ -56,6 +56,7 @@ import {
   HandlePosition,
   PdfSearchRun,
   Point,
+  RawImageBytesEntry,
   FEEDBACK_COLOR_PRESETS,
   HIGHLIGHTER_COLOR_PRESETS,
   PDF_TEXT_FONT_FAMILIES,
@@ -78,10 +79,10 @@ import {
   drawAnnotationElement,
   drawSelectionChrome,
   renderAnnotatedPageToCanvas,
-  exportAnnotatedPagesToPdfBytes,
   exportAnnotatedPageToImageBlob,
   exportAnnotatedPagesToZipBlob,
 } from '@/lib/tools/annotator';
+import { exportVectorEditedPdfBytes } from '@/lib/tools/pdf-vector-export';
 import { loadPdfDocument } from '@/lib/tools/office-converter';
 import { SignatureModal } from './annotator/SignatureModal';
 import { StampModal } from './annotator/StampModal';
@@ -223,6 +224,8 @@ export function PdfImageAnnotator() {
     >
   >(new Map());
   const pdfHiResCacheRef = useRef<Map<string, { scale: number; canvas: HTMLCanvasElement }>>(new Map());
+  const pdfSourcesRef = useRef<Map<string, Uint8Array>>(new Map());
+  const rawImageBytesRef = useRef<Map<string, RawImageBytesEntry>>(new Map());
   const dragRef = useRef<DragState | null>(null);
   const spacePressedRef = useRef(false);
   const draftRenderRef = useRef<AnnotationElement | null>(null);
@@ -582,6 +585,9 @@ export function PdfImageAnnotator() {
     if (isPdf) {
       const pdfjsLib = await import('pdfjs-dist');
       const bytes = new Uint8Array(await file.arrayBuffer());
+      // Keep an isolated copy before pdfjs-dist worker potentially transfers/detaches the buffer
+      const sourceKey = createAnnotationId('pdfsrc');
+      pdfSourcesRef.current.set(sourceKey, bytes.slice());
       const pdf = await loadPdfDocument(bytes);
       const parsedPages: AnnotatedPage[] = [];
 
@@ -645,6 +651,7 @@ export function PdfImageAnnotator() {
           height: offCanvas.height,
           backgroundColor: '#FFFFFF',
           baseImageId: baseId,
+          pdfSource: { sourceKey, pageIndex: p - 1 },
           rotationDeg: 0,
           searchRuns,
           elements: [],
@@ -657,6 +664,15 @@ export function PdfImageAnnotator() {
       const img = await fileToHtmlImage(file);
       const imgId = createAnnotationId('baseimg');
       imageMapRef.current.set(imgId, img);
+      try {
+        const imgBytes = new Uint8Array(await file.arrayBuffer());
+        rawImageBytesRef.current.set(imgId, {
+          bytes: imgBytes,
+          mimeType: file.type || 'image/png',
+        });
+      } catch {
+        // Non-fatal; exporter falls back to canvas encoding
+      }
 
       return [
         {
@@ -681,6 +697,7 @@ export function PdfImageAnnotator() {
       setIsLoading(true);
       setLoadingMsg(`Loading ${file.name}...`);
       try {
+        pdfHiResCacheRef.current.clear();
         const cleanBase = file.name.replace(/\.[^.]+$/, '') || 'edited-document';
         const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
         const decoded = await decodeFileToPages(file);
@@ -774,6 +791,15 @@ export function PdfImageAnnotator() {
         const natH = Math.max(40, img.naturalHeight || img.height);
         const imageId = createAnnotationId(isSignature ? 'sig' : 'ovimg');
         imageMapRef.current.set(imageId, img);
+        try {
+          const rawBytes = new Uint8Array(await file.arrayBuffer());
+          rawImageBytesRef.current.set(imageId, {
+            bytes: rawBytes,
+            mimeType: file.type || 'image/png',
+          });
+        } catch {
+          // Non-fatal; exporter falls back to canvas encoding
+        }
 
         const maxOverlayW = currentPage.width * (isSignature ? 0.28 : 0.48);
         const maxOverlayH = currentPage.height * (isSignature ? 0.16 : 0.48);
@@ -1556,12 +1582,20 @@ export function PdfImageAnnotator() {
   const handleExportFormat = async (outBaseName: string, format: AnnotatorExportFormat) => {
     if (pages.length === 0) return;
     setIsLoading(true);
-    setLoadingMsg(`Preparing high-resolution ${format.toUpperCase()}...`);
+    setLoadingMsg(
+      format === 'pdf'
+        ? 'Preserving original vector PDF & lossless layers...'
+        : `Preparing high-resolution ${format.toUpperCase()}...`
+    );
     try {
       setSourceFileName(outBaseName);
       if (format === 'pdf') {
-        const exportMap = await buildHighResExportImageMap(pages, 2);
-        const pdfBytes = await exportAnnotatedPagesToPdfBytes(pages, exportMap, 2);
+        const pdfBytes = await exportVectorEditedPdfBytes(
+          pages,
+          imageMapRef.current,
+          pdfSourcesRef.current,
+          rawImageBytesRef.current
+        );
         downloadBlobFile(new Blob([pdfBytes.buffer as ArrayBuffer], { type: 'application/pdf' }), `${outBaseName}.pdf`);
       } else if (format === 'zip') {
         const exportMap = await buildHighResExportImageMap(pages, 1.5);
@@ -1586,10 +1620,14 @@ export function PdfImageAnnotator() {
     const subset = pages.filter((p) => selectedIds.has(p.id));
     if (subset.length === 0) return;
     setIsLoading(true);
-    setLoadingMsg(`Splitting ${subset.length} selected page(s) at 300 DPI...`);
+    setLoadingMsg(`Exporting ${subset.length} lossless page(s)...`);
     try {
-      const exportMap = await buildHighResExportImageMap(subset, 2);
-      const pdfBytes = await exportAnnotatedPagesToPdfBytes(subset, exportMap, 2);
+      const pdfBytes = await exportVectorEditedPdfBytes(
+        subset,
+        imageMapRef.current,
+        pdfSourcesRef.current,
+        rawImageBytesRef.current
+      );
       downloadBlobFile(
         new Blob([pdfBytes.buffer as ArrayBuffer], { type: 'application/pdf' }),
         `${sourceFileName}-selected.pdf`
